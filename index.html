@@ -4,15 +4,15 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>労働条件の確認・合意</title>
+<title>雇用契約書兼労働条件通知書の確認・合意</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <style>
   :root { --main:#7a5230; --bg:#faf7f2; --line:#e3dacd; --ok:#2e7d4f; --ng:#c0392b; }
   * { box-sizing:border-box; }
   body { margin:0; font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif; background:var(--bg); color:#333; line-height:1.7; }
   header { background:var(--main); color:#fff; padding:14px 16px; }
-  header h1 { margin:0; font-size:17px; }
-  header p { margin:2px 0 0; font-size:13px; opacity:.85; }
+  header h1 { margin:0; font-size:16px; }
+  header p { margin:2px 0 0; font-size:13px; opacity:.85; min-height:1em; }
   main { max-width:720px; margin:0 auto; padding:16px; }
   .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:16px; }
   .steps { display:flex; gap:6px; margin-bottom:16px; }
@@ -21,7 +21,10 @@
   .steps div.done { background:#d8c6ae; color:#5a3d22; }
   h2 { font-size:16px; margin:0 0 10px; }
   .note { font-size:13px; color:#666; }
-  label.chk { display:flex; gap:10px; align-items:flex-start; padding:12px; border:1px solid var(--line); border-radius:8px; margin:12px 0; cursor:pointer; }
+  label.f { display:block; font-size:14px; font-weight:bold; margin:14px 0 4px; }
+  label.f small { font-weight:normal; color:#888; }
+  input[type=text], input[type=email], select { width:100%; padding:12px; font-size:16px; border:1px solid var(--line); border-radius:8px; background:#fff; }
+  label.chk { display:flex; gap:10px; align-items:flex-start; padding:12px; border:1px solid var(--line); border-radius:8px; margin:14px 0; cursor:pointer; }
   label.chk input { width:22px; height:22px; margin-top:2px; flex-shrink:0; }
   label.chk.disabled { opacity:.45; cursor:not-allowed; }
   button { width:100%; padding:14px; font-size:16px; border:none; border-radius:10px; background:var(--main); color:#fff; font-weight:bold; cursor:pointer; }
@@ -32,12 +35,11 @@
   .readmark { font-size:13px; margin:8px 0; color:var(--ng); }
   .readmark.ok { color:var(--ok); }
   .row { display:flex; gap:8px; margin-top:8px; }
-  input[type=text] { width:100%; padding:12px; font-size:16px; border:1px solid var(--line); border-radius:8px; }
   .err { color:var(--ng); font-size:14px; margin-top:8px; white-space:pre-wrap; }
   .done-box { text-align:center; }
   .done-box .big { font-size:42px; color:var(--ok); }
-  table.info { width:100%; border-collapse:collapse; font-size:14px; }
-  table.info th { text-align:left; width:30%; color:#777; font-weight:normal; padding:6px 0; vertical-align:top; }
+  table.info { width:100%; border-collapse:collapse; font-size:14px; margin:8px 0; }
+  table.info th { text-align:left; width:32%; color:#777; font-weight:normal; padding:6px 0; vertical-align:top; }
   table.info td { padding:6px 0; word-break:break-all; }
   .hidden { display:none; }
   .loading { text-align:center; padding:40px 0; color:#888; }
@@ -45,7 +47,7 @@
 </head>
 <body>
 <header>
-  <h1 id="hTitle">労働条件の確認・合意</h1>
+  <h1>雇用契約書兼労働条件通知書の確認・合意</h1>
   <p id="hStore"></p>
 </header>
 <main>
@@ -54,38 +56,56 @@
 
   <div id="app" class="hidden">
     <div class="steps">
-      <div id="s1">① 受け取り方法</div>
+      <div id="s1">① 入力</div>
       <div id="s2">② 書類の確認</div>
       <div id="s3">③ 合意</div>
     </div>
 
-    <!-- STEP1 電子交付の希望確認 -->
+    <!-- STEP1 入力・電子交付の希望 -->
     <section id="step1" class="card hidden">
-      <h2><span id="nameLabel"></span> 様</h2>
-      <p>労働基準法により、お店は働く条件（賃金・労働時間など）を書面で渡すことになっています。ご本人が希望した場合は、紙の代わりに電子データ（PDF）で受け取ることもできます。</p>
-      <p class="note">PDFはこの画面でいつでも保存・印刷できます。合意すると、控えとPDFがメールでも届きます。<br>紙で受け取りたい場合は、ここでは進まずにお店へ伝えてください。</p>
+      <h2>あなたの情報</h2>
+      <label class="f">店舗</label>
+      <select id="iStore"></select>
+      <label class="f">氏名 <small>（フルネーム）</small></label>
+      <input type="text" id="iName" placeholder="山田 花子" autocomplete="name">
+      <label class="f">メールアドレス <small>（合意の控えとPDFが届きます）</small></label>
+      <input type="email" id="iEmail" placeholder="example@gmail.com" autocomplete="email" inputmode="email">
+
+      <h2 style="margin-top:22px">受け取り方法</h2>
+      <p class="note">労働基準法により、お店は働く条件（賃金・労働時間など）を書面で渡すことになっています。ご本人が希望した場合は、紙の代わりに電子データ（PDF）で受け取ることもできます。PDFはこの画面でいつでも保存・印刷できます。<br>紙で受け取りたい場合は、ここでは進まずにお店へ伝えてください。</p>
       <label class="chk"><input type="checkbox" id="cConsent"><span>紙ではなく、<b>電子データ（PDF）で受け取ること</b>を希望します。</span></label>
-      <button id="bConsent" disabled>次へ進む</button>
+      <button id="bNext1" disabled>次へ（書類を確認する）</button>
       <div class="err" id="e1"></div>
     </section>
 
     <!-- STEP2 書類確認 -->
-    <section id="step2" class="hidden">
-      <div class="card note">各書類を<b>最後までスクロール</b>すると確認チェックができるようになります。</div>
-      <div id="docArea"></div>
-      <div class="card">
-        <button id="bToSign" disabled>すべて確認したので次へ</button>
+    <section id="step2" class="card hidden">
+      <h2>雇用契約書兼労働条件通知書</h2>
+      <p class="note">最後までスクロールすると、確認のチェックができるようになります。</p>
+      <div class="viewer" id="viewer"><div class="loading">PDFを読み込み中…</div></div>
+      <div class="readmark" id="readmark">▼ 最後までスクロールしてください</div>
+      <div class="row">
+        <button class="sub" id="bDl">PDFを保存</button>
+        <button class="sub" id="bOpen">開いて印刷</button>
       </div>
+      <label class="chk disabled" id="lRead"><input type="checkbox" id="cRead" disabled><span>書類の内容を最後まで確認しました。</span></label>
+      <button id="bNext2" disabled>次へ</button>
+      <div class="row"><button class="sub" id="bBack2">入力に戻る</button></div>
     </section>
 
     <!-- STEP3 合意 -->
     <section id="step3" class="card hidden">
       <h2>合意の手続き</h2>
-      <p>確認した書類の内容に同意する場合は、本人確認のためフルネームを入力してください。</p>
-      <input type="text" id="signName" placeholder="例：山田 花子" autocomplete="name">
-      <label class="chk"><input type="checkbox" id="cAgree"><span>上記の書類の内容を確認し、その内容に同意します。</span></label>
+      <table class="info">
+        <tr><th>店舗</th><td id="cfStore"></td></tr>
+        <tr><th>氏名</th><td id="cfName"></td></tr>
+        <tr><th>メール</th><td id="cfEmail"></td></tr>
+      </table>
+      <label class="f">署名 <small>（確認のため、もう一度フルネームを入力）</small></label>
+      <input type="text" id="iSign" placeholder="山田 花子">
+      <label class="chk"><input type="checkbox" id="cAgree"><span>雇用契約書兼労働条件通知書の内容を確認し、その内容に同意します。</span></label>
       <button id="bAgree" disabled>同意して送信する</button>
-      <div class="row"><button class="sub" id="bBack">書類に戻る</button></div>
+      <div class="row"><button class="sub" id="bBack3">書類に戻る</button></div>
       <div class="err" id="e3"></div>
     </section>
 
@@ -94,32 +114,32 @@
       <div class="done-box">
         <div class="big">✓</div>
         <h2>合意が完了しました</h2>
-        <p class="note">控えがメールで届きます。下のボタンからPDFも保存できます。</p>
+        <p class="note">入力したメールアドレスに控えとPDFが届きます。<br>届かない場合は迷惑メールフォルダも確認してください。</p>
       </div>
       <table class="info">
-        <tr><th>件名</th><td id="dTitle"></td></tr>
+        <tr><th>店舗</th><td id="dStore"></td></tr>
         <tr><th>氏名</th><td id="dName"></td></tr>
         <tr><th>合意日時</th><td id="dAt"></td></tr>
+        <tr><th>文書ID</th><td id="dHash"></td></tr>
       </table>
-      <div id="dDocs"></div>
+      <button class="sub" id="bDl2">PDFを保存</button>
     </section>
   </div>
 </main>
 
 <script>
-/* ===== 設定：GASのウェブアプリURLを貼り付け ===== */
+/* ===== 設定 ===== */
 const API_URL = 'https://script.google.com/macros/s/AKfycbxgK3HIiAKM7Aj1dnF2fJH6q-mjoCkhPhkoL1oKCzu28R2XyPx817xMI1aLfp_Hrcg4/exec';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-const token = new URLSearchParams(location.search).get('t');
 const ua = navigator.userAgent;
-let info = null;
-const pdfCache = {};   // kind -> {bytes, hash}
-const readState = {};  // kind -> {read, checked}
-
+const presetStore = new URLSearchParams(location.search).get('s');
 const $ = id => document.getElementById(id);
+let doc = null;          // {store, bytes, hash}
+let isRead = false;
+
 async function api(action, data = {}) {
-  const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action, token, ua, ...data }) });
+  const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action, ua, ...data }) });
   const json = await res.json();
   if (!json.ok) throw new Error(json.error || 'エラーが発生しました');
   return json;
@@ -132,148 +152,124 @@ function b64ToBytes(b64) {
 function showStep(n) {
   ['step1', 'step2', 'step3', 'done'].forEach(s => $(s).classList.add('hidden'));
   $(n === 4 ? 'done' : 'step' + n).classList.remove('hidden');
-  [1, 2, 3].forEach(i => {
-    $('s' + i).className = i < n ? 'done' : (i === n ? 'on' : '');
-  });
+  [1, 2, 3].forEach(i => $('s' + i).className = i < n ? 'done' : (i === n ? 'on' : ''));
   window.scrollTo(0, 0);
 }
 function fatal(msg) {
   $('loading').classList.add('hidden'); $('app').classList.add('hidden');
   $('fatal').classList.remove('hidden'); $('fatalMsg').textContent = msg;
 }
-
-async function loadPdf(kind) {
-  if (pdfCache[kind]) return pdfCache[kind];
-  const r = await api('pdf', { kind });
-  pdfCache[kind] = { bytes: b64ToBytes(r.base64), hash: r.hash, label: r.label };
-  return pdfCache[kind];
-}
-function downloadPdf(kind) {
-  const p = pdfCache[kind]; if (!p) return;
-  const url = URL.createObjectURL(new Blob([p.bytes], { type: 'application/pdf' }));
+function pdfBlobUrl() { return URL.createObjectURL(new Blob([doc.bytes], { type: 'application/pdf' })); }
+function downloadPdf() {
+  if (!doc) return;
   const a = document.createElement('a');
-  a.href = url; a.download = p.label + '.pdf'; document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 30000);
+  a.href = pdfBlobUrl(); a.download = '雇用契約書兼労働条件通知書.pdf';
+  document.body.appendChild(a); a.click(); a.remove();
 }
-function openPdf(kind) {  // 印刷用に新しいタブで開く
-  const p = pdfCache[kind]; if (!p) return;
-  window.open(URL.createObjectURL(new Blob([p.bytes], { type: 'application/pdf' })), '_blank');
-}
+function openPdf() { if (doc) window.open(pdfBlobUrl(), '_blank'); }
 
-async function renderPdf(kind, container) {
-  const p = await loadPdf(kind);
-  const pdf = await pdfjsLib.getDocument({ data: p.bytes.slice() }).promise;
-  const width = container.clientWidth - 16;
+/* ===== STEP1 ===== */
+const emailOk = v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+function upd1() {
+  $('bNext1').disabled = !($('iStore').value && $('iName').value.trim() && emailOk($('iEmail').value.trim()) && $('cConsent').checked);
+}
+['iStore', 'iName', 'iEmail', 'cConsent'].forEach(id => { $(id).addEventListener('input', upd1); $(id).addEventListener('change', upd1); });
+
+$('bNext1').onclick = async () => {
+  const store = $('iStore').value;
+  $('hStore').textContent = store;
+  if (!doc || doc.store !== store) {
+    doc = null; isRead = false; resetRead();
+    showStep(2);
+    $('viewer').innerHTML = '<div class="loading">PDFを読み込み中…</div>';
+    try {
+      const r = await api('template', { store });
+      doc = { store, bytes: b64ToBytes(r.base64), hash: r.hash };
+      await renderPdf();
+    } catch (err) {
+      $('viewer').innerHTML = '<p class="err" style="background:#fff;padding:8px"></p>';
+      $('viewer').firstChild.textContent = '読み込みに失敗しました：' + err.message;
+    }
+  } else showStep(2);
+};
+
+/* ===== STEP2 ===== */
+function resetRead() {
+  $('readmark').textContent = '▼ 最後までスクロールしてください'; $('readmark').classList.remove('ok');
+  $('cRead').checked = false; $('cRead').disabled = true; $('lRead').classList.add('disabled');
+  $('bNext2').disabled = true;
+}
+function markRead() {
+  if (isRead) return; isRead = true;
+  $('readmark').textContent = '✓ 最後まで表示しました'; $('readmark').classList.add('ok');
+  $('cRead').disabled = false; $('lRead').classList.remove('disabled');
+}
+async function renderPdf() {
+  const v = $('viewer');
+  const pdf = await pdfjsLib.getDocument({ data: doc.bytes.slice() }).promise;
+  v.innerHTML = '';
+  const width = v.clientWidth - 16;
   for (let i = 1; i <= pdf.numPages; i++) {
     const page = await pdf.getPage(i);
     const base = page.getViewport({ scale: 1 });
-    const scale = (width / base.width) * Math.min(window.devicePixelRatio || 1, 2);
-    const vp = page.getViewport({ scale });
-    const canvas = document.createElement('canvas');
-    canvas.width = vp.width; canvas.height = vp.height;
-    container.appendChild(canvas);
-    await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+    const vp = page.getViewport({ scale: (width / base.width) * Math.min(window.devicePixelRatio || 1, 2) });
+    const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+    v.appendChild(c);
+    await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
   }
+  if (v.scrollHeight <= v.clientHeight + 30) markRead();
 }
-
-function buildDocs() {
-  const area = $('docArea'); area.innerHTML = '';
-  info.docs.forEach(d => {
-    readState[d.kind] = { read: false, checked: false };
-    const card = document.createElement('div'); card.className = 'card';
-    card.innerHTML = `
-      <h2>${escapeHtml(d.label)}</h2>
-      <div class="viewer"><div class="loading">PDFを読み込み中…</div></div>
-      <div class="readmark">▼ 最後までスクロールしてください</div>
-      <div class="row">
-        <button class="sub" data-dl>PDFを保存</button>
-        <button class="sub" data-open>開いて印刷</button>
-      </div>
-      <label class="chk disabled"><input type="checkbox" disabled><span>「${escapeHtml(d.label)}」の内容を確認しました。</span></label>`;
-    area.appendChild(card);
-    const viewer = card.querySelector('.viewer');
-    const mark = card.querySelector('.readmark');
-    const lbl = card.querySelector('label.chk');
-    const chk = lbl.querySelector('input');
-    const markRead = () => {
-      if (readState[d.kind].read) return;
-      readState[d.kind].read = true;
-      mark.textContent = '✓ 最後まで表示しました'; mark.classList.add('ok');
-      chk.disabled = false; lbl.classList.remove('disabled');
-    };
-    viewer.addEventListener('scroll', () => {
-      if (viewer.scrollTop + viewer.clientHeight >= viewer.scrollHeight - 30) markRead();
-    });
-    chk.addEventListener('change', () => { readState[d.kind].checked = chk.checked; updateToSign(); });
-    card.querySelector('[data-dl]').onclick = () => downloadPdf(d.kind);
-    card.querySelector('[data-open]').onclick = () => openPdf(d.kind);
-    renderPdf(d.kind, viewer).then(() => {
-      viewer.querySelector('.loading')?.remove();
-      if (viewer.scrollHeight <= viewer.clientHeight + 30) markRead();
-    }).catch(err => { viewer.innerHTML = '<p class="err" style="background:#fff;padding:8px">読み込みに失敗しました：' + escapeHtml(err.message) + '</p>'; });
-  });
-}
-function updateToSign() {
-  $('bToSign').disabled = !info.docs.every(d => readState[d.kind].checked);
-}
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
-
-async function showDone(at, signName) {
-  $('dTitle').textContent = info.title;
-  $('dName').textContent = signName || info.signName || info.employeeName;
-  $('dAt').textContent = at || info.agreedAt;
-  const box = $('dDocs'); box.innerHTML = '';
-  for (const d of info.docs) {
-    const row = document.createElement('div'); row.className = 'row';
-    row.innerHTML = `<button class="sub">${escapeHtml(d.label)}を保存</button>`;
-    row.querySelector('button').onclick = async e => {
-      e.target.disabled = true;
-      try { await loadPdf(d.kind); downloadPdf(d.kind); } catch (err) { alert(err.message); }
-      e.target.disabled = false;
-    };
-    box.appendChild(row);
-  }
-  showStep(4);
-}
-
-/* ===== イベント ===== */
-$('cConsent').onchange = e => $('bConsent').disabled = !e.target.checked;
-$('bConsent').onclick = async () => {
-  $('bConsent').disabled = true; $('e1').textContent = '';
-  try { await api('consent'); info.status = '電子交付同意済'; showStep(2); buildDocs(); }
-  catch (err) { $('e1').textContent = err.message; $('bConsent').disabled = false; }
+$('viewer').addEventListener('scroll', () => {
+  const v = $('viewer');
+  if (doc && v.scrollTop + v.clientHeight >= v.scrollHeight - 30) markRead();
+});
+$('cRead').onchange = () => $('bNext2').disabled = !$('cRead').checked;
+$('bDl').onclick = downloadPdf; $('bOpen').onclick = openPdf; $('bDl2').onclick = downloadPdf;
+$('bBack2').onclick = () => showStep(1);
+$('bNext2').onclick = () => {
+  $('cfStore').textContent = $('iStore').value;
+  $('cfName').textContent = $('iName').value.trim();
+  $('cfEmail').textContent = $('iEmail').value.trim();
+  showStep(3);
 };
-$('bToSign').onclick = () => showStep(3);
-$('bBack').onclick = () => showStep(2);
-const updAgree = () => $('bAgree').disabled = !($('cAgree').checked && $('signName').value.trim());
-$('cAgree').onchange = updAgree; $('signName').oninput = updAgree;
+
+/* ===== STEP3 ===== */
+const upd3 = () => $('bAgree').disabled = !($('cAgree').checked && $('iSign').value.trim());
+$('cAgree').onchange = upd3; $('iSign').oninput = upd3;
+$('bBack3').onclick = () => showStep(2);
 $('bAgree').onclick = async () => {
-  $('bAgree').disabled = true; $('bAgree').textContent = '送信中…'; $('e3').textContent = '';
-  const hashes = {}; info.docs.forEach(d => hashes[d.kind] = d.hash);
+  $('e3').textContent = '';
+  const norm = s => s.replace(/[\s　]/g, '');
+  if (norm($('iSign').value) !== norm($('iName').value)) {
+    $('e3').textContent = '署名欄の氏名が、最初に入力した氏名と一致しません'; return;
+  }
+  $('bAgree').disabled = true; $('bAgree').textContent = '送信中…';
   try {
-    const signName = $('signName').value.trim();
-    const r = await api('agree', { signName, hashes });
-    info.status = '合意済';
-    showDone(r.agreedAt, signName);
+    const r = await api('agree', {
+      store: doc.store, employeeName: $('iName').value.trim(), email: $('iEmail').value.trim(),
+      signName: $('iSign').value.trim(), electronicConsent: $('cConsent').checked, hash: doc.hash
+    });
+    $('dStore').textContent = doc.store;
+    $('dName').textContent = $('iName').value.trim();
+    $('dAt').textContent = r.agreedAt;
+    $('dHash').textContent = r.hash.slice(0, 16) + '…';
+    showStep(4);
   } catch (err) {
-    $('e3').textContent = err.message; $('bAgree').textContent = '同意して送信する'; updAgree();
+    $('e3').textContent = err.message; $('bAgree').textContent = '同意して送信する'; upd3();
   }
 };
 
 /* ===== 起動 ===== */
 (async () => {
-  if (!token) return fatal('リンクが正しくありません。お店から届いたURLを開いてください。');
   try {
-    info = await api('get');
-    $('hTitle').textContent = info.title;
-    $('hStore').textContent = info.storeName;
-    $('nameLabel').textContent = info.employeeName;
+    const { stores } = await api('stores');
+    if (!stores.length) return fatal('現在、受付できる店舗がありません。お店に確認してください。');
+    $('iStore').innerHTML = '<option value="">選択してください</option>' +
+      stores.map(s => `<option></option>`).join('');
+    stores.forEach((s, i) => { const o = $('iStore').options[i + 1]; o.value = s; o.textContent = s; });
+    if (presetStore && stores.includes(presetStore)) $('iStore').value = presetStore;
     $('loading').classList.add('hidden'); $('app').classList.remove('hidden');
-    if (info.status === '合意済') showDone();
-    else if (info.status === '電子交付同意済') { showStep(2); buildDocs(); }
-    else showStep(1);
+    showStep(1);
   } catch (err) { fatal(err.message); }
 })();
 </script>
