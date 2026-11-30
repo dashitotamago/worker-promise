@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>労働契約 電子同意 管理</title>
+<style>
+  :root { --main:#7a5230; --bg:#f5f3ef; --line:#ddd3c4; --ok:#2e7d4f; --ng:#c0392b; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif; background:var(--bg); color:#333; }
+  header { background:var(--main); color:#fff; padding:12px 16px; display:flex; justify-content:space-between; align-items:center; }
+  header h1 { margin:0; font-size:17px; }
+  header button { background:transparent; border:1px solid #fff; color:#fff; padding:4px 10px; border-radius:6px; }
+  main { max-width:960px; margin:0 auto; padding:16px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:16px; }
+  h2 { font-size:16px; margin:0 0 12px; }
+  label.f { display:block; font-size:13px; color:#666; margin:10px 0 4px; }
+  input[type=text], input[type=email], input[type=password] { width:100%; padding:10px; font-size:16px; border:1px solid var(--line); border-radius:8px; }
+  .btn { padding:10px 16px; font-size:15px; border:none; border-radius:8px; background:var(--main); color:#fff; cursor:pointer; }
+  .btn:disabled { background:#bbb; }
+  .btn.sm { padding:5px 9px; font-size:12px; }
+  .btn.line { background:#06c755; }
+  .btn.ghost { background:#fff; color:var(--main); border:1px solid var(--main); }
+  .btn.del { background:#fff; color:var(--ng); border:1px solid var(--ng); }
+  .err { color:var(--ng); font-size:14px; margin-top:8px; }
+  .result { background:#f2f8f3; border:1px solid #bcdcc5; border-radius:8px; padding:12px; margin-top:12px; word-break:break-all; font-size:14px; }
+  .filters { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
+  .filters button { padding:5px 12px; border-radius:20px; border:1px solid var(--line); background:#fff; font-size:13px; }
+  .filters button.on { background:var(--main); color:#fff; border-color:var(--main); }
+  .item { border:1px solid var(--line); border-radius:10px; padding:12px; margin-bottom:10px; }
+  .item .top { display:flex; justify-content:space-between; gap:8px; align-items:center; }
+  .item .name { font-weight:bold; }
+  .badge { font-size:12px; padding:2px 8px; border-radius:10px; white-space:nowrap; }
+  .b-new { background:#fde8e6; color:var(--ng); }
+  .b-con { background:#fff4d6; color:#8a6400; }
+  .b-ok { background:#e2f3e7; color:var(--ok); }
+  .meta { font-size:12px; color:#777; margin:6px 0; line-height:1.6; }
+  .acts { display:flex; gap:6px; flex-wrap:wrap; }
+  .hidden { display:none; }
+  .fileline { display:flex; gap:8px; align-items:center; margin-top:6px; }
+  .fileline input[type=text] { flex:0 0 40%; font-size:14px; padding:8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>労働契約 電子同意 管理</h1>
+  <button id="bLogout" class="hidden">ログアウト</button>
+</header>
+<main>
+  <section id="login" class="card">
+    <h2>ログイン</h2>
+    <input type="password" id="pw" placeholder="管理パスワード">
+    <div style="margin-top:10px"><button class="btn" id="bLogin">ログイン</button></div>
+    <div class="err" id="eLogin"></div>
+  </section>
+
+  <div id="app" class="hidden">
+    <section class="card">
+      <h2>新しく送る</h2>
+      <label class="f">従業員の氏名（本人が合意時に入力する名前と照合します）</label>
+      <input type="text" id="fName" placeholder="山田 花子">
+      <label class="f">メールアドレス（合意の控えとPDFを送ります）</label>
+      <input type="email" id="fEmail" placeholder="example@gmail.com">
+      <label class="f">件名</label>
+      <input type="text" id="fTitle" value="労働条件通知書・雇用契約書">
+      <label class="f">PDF（書類名 / ファイル）</label>
+      <div class="fileline"><input type="text" id="l1" value="労働条件通知書"><input type="file" id="p1" accept="application/pdf"></div>
+      <div class="fileline"><input type="text" id="l2" value="雇用契約書"><input type="file" id="p2" accept="application/pdf"></div>
+      <p class="meta">※ 兼用の書式（労働条件通知書 兼 雇用契約書）なら1つだけでOKです。</p>
+      <button class="btn" id="bCreate">作成してリンクを発行</button>
+      <div class="err" id="eCreate"></div>
+      <div id="createResult"></div>
+    </section>
+
+    <section class="card">
+      <h2>一覧</h2>
+      <div class="filters" id="filters">
+        <button data-f="all" class="on">すべて</button>
+        <button data-f="未対応">未対応</button>
+        <button data-f="電子交付同意済">確認中</button>
+        <button data-f="合意済">合意済</button>
+      </div>
+      <div class="acts" style="margin-bottom:10px"><button class="btn ghost sm" id="bReload">更新</button></div>
+      <div id="list"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+/* ===== 設定：GASのウェブアプリURLを貼り付け ===== */
+const API_URL = 'ここにGASのウェブアプリURLを貼り付け';
+/* 従業員ページのURL（同じフォルダのindex.htmlを自動で使います。別の場所なら書き換え） */
+const EMPLOYEE_PAGE = new URL('index.html', location.href).href;
+
+const $ = id => document.getElementById(id);
+let password = sessionStorage.getItem('adminPw') || '';
+let allList = []; let filter = 'all';
+
+async function api(action, data = {}) {
+  const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action, password, ...data }) });
+  const json = await res.json();
+  if (!json.ok) throw new Error(json.error || 'エラー');
+  return json;
+}
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const linkOf = token => EMPLOYEE_PAGE + '?t=' + token;
+const lineUrl = (name, token) => 'https://line.me/R/msg/text/?' + encodeURIComponent(
+  `${name}さん\n労働条件通知書・雇用契約書をお送りします。\n下のリンクから内容を確認し、合意の手続きをお願いします。\n${linkOf(token)}`);
+
+function readFileB64(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result.split(',')[1]);
+    r.onerror = reject;
+    r.readAsDataURL(file);
+  });
+}
+async function copy(text, btn) {
+  try { await navigator.clipboard.writeText(text); const t = btn.textContent; btn.textContent = 'コピーしました'; setTimeout(() => btn.textContent = t, 1500); }
+  catch { prompt('コピーしてください', text); }
+}
+async function viewPdf(id, kind, btn) {
+  btn.disabled = true;
+  try {
+    const r = await api('adminPdf', { id, kind });
+    const bin = atob(r.base64); const a = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+    window.open(URL.createObjectURL(new Blob([a], { type: 'application/pdf' })), '_blank');
+  } catch (e) { alert(e.message); }
+  btn.disabled = false;
+}
+
+/* ===== ログイン ===== */
+async function login() {
+  $('eLogin').textContent = '';
+  try {
+    await api('adminLogin');
+    sessionStorage.setItem('adminPw', password);
+    $('login').classList.add('hidden'); $('app').classList.remove('hidden'); $('bLogout').classList.remove('hidden');
+    loadList();
+  } catch (e) { $('eLogin').textContent = e.message; sessionStorage.removeItem('adminPw'); }
+}
+$('bLogin').onclick = () => { password = $('pw').value; login(); };
+$('pw').onkeydown = e => { if (e.key === 'Enter') $('bLogin').click(); };
+$('bLogout').onclick = () => { sessionStorage.removeItem('adminPw'); location.reload(); };
+
+/* ===== 作成 ===== */
+$('bCreate').onclick = async () => {
+  $('eCreate').textContent = ''; $('createResult').innerHTML = '';
+  const name = $('fName').value.trim();
+  if (!name) return $('eCreate').textContent = '氏名を入力してください';
+  const files = [];
+  for (const [i, kind] of [[1, 'doc1'], [2, 'doc2']]) {
+    const f = $('p' + i).files[0];
+    if (!f) continue;
+    if (f.type !== 'application/pdf') return $('eCreate').textContent = 'PDFファイルを選んでください';
+    files.push({ kind, label: $('l' + i).value.trim() || ('書類' + i), base64: await readFileB64(f) });
+  }
+  if (!files.length) return $('eCreate').textContent = 'PDFを1つ以上選んでください';
+  $('bCreate').disabled = true; $('bCreate').textContent = 'アップロード中…';
+  try {
+    const r = await api('adminCreate', { employeeName: name, email: $('fEmail').value.trim(), title: $('fTitle').value.trim(), files });
+    const url = linkOf(r.token);
+    $('createResult').innerHTML = `<div class="result">
+      <b>${esc(name)}さん用のリンクを発行しました</b><br>${esc(url)}
+      <div class="acts" style="margin-top:8px">
+        <button class="btn sm" id="cpNew">リンクをコピー</button>
+        <a class="btn sm line" href="${lineUrl(name, r.token)}" target="_blank" style="text-decoration:none">LINEで送る</a>
+      </div></div>`;
+    $('cpNew').onclick = e => copy(url, e.target);
+    $('fName').value = ''; $('fEmail').value = ''; $('p1').value = ''; $('p2').value = '';
+    loadList();
+  } catch (e) { $('eCreate').textContent = e.message; }
+  $('bCreate').disabled = false; $('bCreate').textContent = '作成してリンクを発行';
+};
+
+/* ===== 一覧 ===== */
+async function loadList() {
+  $('list').innerHTML = '<p class="meta">読み込み中…</p>';
+  try { allList = (await api('adminList')).list; renderList(); }
+  catch (e) { $('list').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+function renderList() {
+  const items = allList.filter(x => filter === 'all' || x.status === filter);
+  if (!items.length) return $('list').innerHTML = '<p class="meta">該当なし</p>';
+  $('list').innerHTML = '';
+  items.forEach(x => {
+    const cls = x.status === '合意済' ? 'b-ok' : x.status === '未対応' ? 'b-new' : 'b-con';
+    const el = document.createElement('div'); el.className = 'item';
+    el.innerHTML = `
+      <div class="top"><span class="name">${esc(x.employeeName)}</span><span class="badge ${cls}">${esc(x.status)}</span></div>
+      <div class="meta">
+        ${esc(x.title)}<br>
+        作成: ${esc(x.createdAt)}${x.email ? ' / ' + esc(x.email) : ''}<br>
+        ${x.electronicConsentAt ? '電子交付同意: ' + esc(x.electronicConsentAt) + '<br>' : ''}
+        ${x.agreedAt ? '<b>合意: ' + esc(x.agreedAt) + '（入力氏名: ' + esc(x.signName) + '）</b><br>' : ''}
+        ${x.docs.map(d => esc(d.label) + ' ID:' + esc(d.hash.slice(0, 12))).join(' / ')}
+      </div>
+      <div class="acts"></div>`;
+    const acts = el.querySelector('.acts');
+    x.docs.forEach(d => {
+      const b = document.createElement('button'); b.className = 'btn ghost sm'; b.textContent = d.label;
+      b.onclick = () => viewPdf(x.id, d.kind, b); acts.appendChild(b);
+    });
+    if (x.status !== '合意済') {
+      const c = document.createElement('button'); c.className = 'btn sm'; c.textContent = 'リンクをコピー';
+      c.onclick = () => copy(linkOf(x.token), c); acts.appendChild(c);
+      const l = document.createElement('a'); l.className = 'btn sm line'; l.textContent = 'LINEで送る';
+      l.href = lineUrl(x.employeeName, x.token); l.target = '_blank'; l.style.textDecoration = 'none'; acts.appendChild(l);
+      const d = document.createElement('button'); d.className = 'btn del sm'; d.textContent = '削除';
+      d.onclick = async () => {
+        if (!confirm(x.employeeName + 'さんの書類を削除しますか？（リンクは使えなくなります）')) return;
+        try { await api('adminDelete', { id: x.id }); loadList(); } catch (e) { alert(e.message); }
+      };
+      acts.appendChild(d);
+    }
+    $('list').appendChild(el);
+  });
+}
+$('filters').onclick = e => {
+  if (!e.target.dataset.f) return;
+  filter = e.target.dataset.f;
+  [...$('filters').children].forEach(b => b.classList.toggle('on', b === e.target));
+  renderList();
+};
+$('bReload').onclick = loadList;
+
+if (password) login();
+</script>
+</body>
+</html>
