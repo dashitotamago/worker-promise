@@ -40,6 +40,12 @@
   .hidden { display:none; }
   .fileline { display:flex; gap:8px; align-items:center; margin-top:6px; }
   .fileline input[type=text] { flex:0 0 40%; font-size:14px; padding:8px; }
+  select { width:100%; padding:10px; font-size:16px; border:1px solid var(--line); border-radius:8px; background:#fff; }
+  .store-tag { font-size:12px; background:#efe6d9; color:#5a3d22; padding:2px 8px; border-radius:10px; margin-right:6px; }
+  .storeRow { display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid var(--line); font-size:14px; }
+  .storeAdd { display:flex; gap:6px; margin-top:10px; flex-wrap:wrap; }
+  .storeAdd input { flex:1 1 160px; }
+  details summary { cursor:pointer; font-weight:bold; font-size:16px; }
 </style>
 </head>
 <body>
@@ -57,7 +63,22 @@
 
   <div id="app" class="hidden">
     <section class="card">
+      <details id="storeBox">
+        <summary>店舗の管理</summary>
+        <div id="storeList" style="margin-top:10px"></div>
+        <div class="storeAdd">
+          <input type="text" id="sName" placeholder="店舗名（例：出汁と卵 常滑店）">
+          <input type="email" id="sEmail" placeholder="合意の通知先メール（任意）">
+          <button class="btn" id="bAddStore">追加</button>
+        </div>
+        <div class="err" id="eStore"></div>
+      </details>
+    </section>
+
+    <section class="card">
       <h2>新しく送る</h2>
+      <label class="f">店舗</label>
+      <select id="fStore"></select>
       <label class="f">従業員の氏名（本人が合意時に入力する名前と照合します）</label>
       <input type="text" id="fName" placeholder="山田 花子">
       <label class="f">メールアドレス（合意の控えとPDFを送ります）</label>
@@ -75,6 +96,7 @@
 
     <section class="card">
       <h2>一覧</h2>
+      <select id="listStore" style="margin-bottom:10px"></select>
       <div class="filters" id="filters">
         <button data-f="all" class="on">すべて</button>
         <button data-f="未対応">未対応</button>
@@ -95,7 +117,7 @@ const EMPLOYEE_PAGE = new URL('index.html', location.href).href;
 
 const $ = id => document.getElementById(id);
 let password = sessionStorage.getItem('adminPw') || '';
-let allList = []; let filter = 'all';
+let allList = []; let filter = 'all'; let stores = [];
 
 async function api(action, data = {}) {
   const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action, password, ...data }) });
@@ -105,8 +127,8 @@ async function api(action, data = {}) {
 }
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const linkOf = token => EMPLOYEE_PAGE + '?t=' + token;
-const lineUrl = (name, token) => 'https://line.me/R/msg/text/?' + encodeURIComponent(
-  `${name}さん\n労働条件通知書・雇用契約書をお送りします。\n下のリンクから内容を確認し、合意の手続きをお願いします。\n${linkOf(token)}`);
+const lineUrl = (name, token, store) => 'https://line.me/R/msg/text/?' + encodeURIComponent(
+  `${name}さん\n${store ? store + 'です。\n' : ''}労働条件通知書・雇用契約書をお送りします。\n下のリンクから内容を確認し、合意の手続きをお願いします。\n${linkOf(token)}`);
 
 function readFileB64(file) {
   return new Promise((resolve, reject) => {
@@ -138,6 +160,7 @@ async function login() {
     await api('adminLogin');
     sessionStorage.setItem('adminPw', password);
     $('login').classList.add('hidden'); $('app').classList.remove('hidden'); $('bLogout').classList.remove('hidden');
+    await loadStores();
     loadList();
   } catch (e) { $('eLogin').textContent = e.message; sessionStorage.removeItem('adminPw'); }
 }
@@ -148,6 +171,8 @@ $('bLogout').onclick = () => { sessionStorage.removeItem('adminPw'); location.re
 /* ===== 作成 ===== */
 $('bCreate').onclick = async () => {
   $('eCreate').textContent = ''; $('createResult').innerHTML = '';
+  const store = $('fStore').value;
+  if (!store) return $('eCreate').textContent = '先に「店舗の管理」から店舗を登録して選んでください';
   const name = $('fName').value.trim();
   if (!name) return $('eCreate').textContent = '氏名を入力してください';
   const files = [];
@@ -160,13 +185,13 @@ $('bCreate').onclick = async () => {
   if (!files.length) return $('eCreate').textContent = 'PDFを1つ以上選んでください';
   $('bCreate').disabled = true; $('bCreate').textContent = 'アップロード中…';
   try {
-    const r = await api('adminCreate', { employeeName: name, email: $('fEmail').value.trim(), title: $('fTitle').value.trim(), files });
+    const r = await api('adminCreate', { store, employeeName: name, email: $('fEmail').value.trim(), title: $('fTitle').value.trim(), files });
     const url = linkOf(r.token);
     $('createResult').innerHTML = `<div class="result">
-      <b>${esc(name)}さん用のリンクを発行しました</b><br>${esc(url)}
+      <b>${esc(store)}／${esc(name)}さん用のリンクを発行しました</b><br>${esc(url)}
       <div class="acts" style="margin-top:8px">
         <button class="btn sm" id="cpNew">リンクをコピー</button>
-        <a class="btn sm line" href="${lineUrl(name, r.token)}" target="_blank" style="text-decoration:none">LINEで送る</a>
+        <a class="btn sm line" href="${lineUrl(name, r.token, store)}" target="_blank" style="text-decoration:none">LINEで送る</a>
       </div></div>`;
     $('cpNew').onclick = e => copy(url, e.target);
     $('fName').value = ''; $('fEmail').value = ''; $('p1').value = ''; $('p2').value = '';
@@ -182,14 +207,15 @@ async function loadList() {
   catch (e) { $('list').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 function renderList() {
-  const items = allList.filter(x => filter === 'all' || x.status === filter);
+  const ls = $('listStore').value;
+  const items = allList.filter(x => (filter === 'all' || x.status === filter) && (!ls || x.store === ls));
   if (!items.length) return $('list').innerHTML = '<p class="meta">該当なし</p>';
   $('list').innerHTML = '';
   items.forEach(x => {
     const cls = x.status === '合意済' ? 'b-ok' : x.status === '未対応' ? 'b-new' : 'b-con';
     const el = document.createElement('div'); el.className = 'item';
     el.innerHTML = `
-      <div class="top"><span class="name">${esc(x.employeeName)}</span><span class="badge ${cls}">${esc(x.status)}</span></div>
+      <div class="top"><span>${x.store ? '<span class="store-tag">' + esc(x.store) + '</span>' : ''}<span class="name">${esc(x.employeeName)}</span></span><span class="badge ${cls}">${esc(x.status)}</span></div>
       <div class="meta">
         ${esc(x.title)}<br>
         作成: ${esc(x.createdAt)}${x.email ? ' / ' + esc(x.email) : ''}<br>
@@ -207,7 +233,7 @@ function renderList() {
       const c = document.createElement('button'); c.className = 'btn sm'; c.textContent = 'リンクをコピー';
       c.onclick = () => copy(linkOf(x.token), c); acts.appendChild(c);
       const l = document.createElement('a'); l.className = 'btn sm line'; l.textContent = 'LINEで送る';
-      l.href = lineUrl(x.employeeName, x.token); l.target = '_blank'; l.style.textDecoration = 'none'; acts.appendChild(l);
+      l.href = lineUrl(x.employeeName, x.token, x.store); l.target = '_blank'; l.style.textDecoration = 'none'; acts.appendChild(l);
       const d = document.createElement('button'); d.className = 'btn del sm'; d.textContent = '削除';
       d.onclick = async () => {
         if (!confirm(x.employeeName + 'さんの書類を削除しますか？（リンクは使えなくなります）')) return;
@@ -225,6 +251,46 @@ $('filters').onclick = e => {
   renderList();
 };
 $('bReload').onclick = loadList;
+$('listStore').onchange = () => { sessionStorage.setItem('listStore', $('listStore').value); renderList(); };
+$('fStore').onchange = () => sessionStorage.setItem('lastStore', $('fStore').value);
+
+/* ===== 店舗 ===== */
+async function loadStores() {
+  try { stores = (await api('adminStores')).stores; } catch (e) { stores = []; }
+  renderStores();
+}
+function renderStores() {
+  const last = sessionStorage.getItem('lastStore');
+  $('fStore').innerHTML = stores.length
+    ? stores.map(s => `<option value="${esc(s.name)}">${esc(s.name)}</option>`).join('')
+    : '<option value="">（店舗が未登録です）</option>';
+  if (last && stores.some(s => s.name === last)) $('fStore').value = last;
+  const ls = sessionStorage.getItem('listStore') || '';
+  $('listStore').innerHTML = '<option value="">すべての店舗</option>' +
+    stores.map(s => `<option value="${esc(s.name)}">${esc(s.name)}</option>`).join('');
+  if (stores.some(s => s.name === ls)) $('listStore').value = ls;
+  if (!stores.length) $('storeBox').open = true;
+  $('storeList').innerHTML = stores.length ? '' : '<p class="meta">まず店舗を登録してください。</p>';
+  stores.forEach(s => {
+    const row = document.createElement('div'); row.className = 'storeRow';
+    row.innerHTML = `<span><b>${esc(s.name)}</b><br><span class="meta">${s.email ? '通知先: ' + esc(s.email) : '通知先: 共通設定'}</span></span>`;
+    const b = document.createElement('button'); b.className = 'btn del sm'; b.textContent = '削除';
+    b.onclick = async () => {
+      if (!confirm(s.name + ' を削除しますか？')) return;
+      try { stores = (await api('adminDeleteStore', { name: s.name })).stores; renderStores(); }
+      catch (e) { alert(e.message); }
+    };
+    row.appendChild(b); $('storeList').appendChild(row);
+  });
+}
+$('bAddStore').onclick = async () => {
+  $('eStore').textContent = '';
+  try {
+    stores = (await api('adminAddStore', { name: $('sName').value, email: $('sEmail').value })).stores;
+    sessionStorage.setItem('lastStore', $('sName').value.trim());
+    $('sName').value = ''; $('sEmail').value = ''; renderStores();
+  } catch (e) { $('eStore').textContent = e.message; }
+};
 
 if (password) login();
 </script>
