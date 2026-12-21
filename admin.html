@@ -38,6 +38,17 @@
   .rec .who { font-weight:bold; }
   .store-tag { font-size:12px; background:#efe6d9; color:#5a3d22; padding:2px 8px; border-radius:10px; margin-right:6px; }
   .hidden { display:none; }
+  .b-off { background:#eee; color:#777; }
+  .tblwrap { overflow-x:auto; }
+  table.bank { width:100%; border-collapse:collapse; font-size:13px; min-width:720px; }
+  table.bank th, table.bank td { border-bottom:1px solid var(--line); padding:8px 6px; text-align:left; white-space:nowrap; }
+  table.bank th { background:#f7f2ea; font-weight:normal; color:#555; }
+  .fee-free { color:var(--ok); font-weight:bold; }
+  .fee-self { color:#9a6700; }
+  .mono { font-family:ui-monospace,Menlo,monospace; letter-spacing:.05em; }
+  #idModal { position:fixed; inset:0; background:rgba(0,0,0,.8); z-index:10; overflow:auto; padding:16px; }
+  #idModal img { display:block; max-width:100%; margin:0 auto 12px; border-radius:6px; background:#fff; }
+  #idModal .cap { color:#fff; font-size:13px; text-align:center; margin-bottom:4px; }
 </style>
 </head>
 <body>
@@ -61,6 +72,12 @@
         <button class="btn sm" id="cpCommon">コピー</button>
         <a class="btn sm line" id="lnCommon" target="_blank">LINEで送る</a>
       </div>
+      <h2 style="margin-top:16px">口座登録のみのリンク</h2>
+      <div class="linkbox" id="bankLink"></div>
+      <div class="acts">
+        <button class="btn sm" id="cpBank">コピー</button>
+        <a class="btn sm line" id="lnBank" target="_blank">LINEで送る</a>
+      </div>
       <p class="meta">店舗ごとのリンクを使うと、従業員の画面で店舗が最初から選ばれた状態になります。</p>
     </section>
 
@@ -78,6 +95,17 @@
     </section>
 
     <section class="card">
+      <h2>給与振込口座の一覧</h2>
+      <select id="bankStore" style="margin-bottom:8px"></select>
+      <label class="meta" style="display:block;margin-bottom:8px"><input type="checkbox" id="bankLatest" checked> 同じ人は最新の登録だけ表示</label>
+      <div class="acts" style="margin:0 0 6px">
+        <button class="btn ghost sm" id="bBankReload">更新</button>
+        <button class="btn ghost sm" id="bBankCsv">CSVをダウンロード</button>
+      </div>
+      <div id="banks"></div>
+    </section>
+
+    <section class="card">
       <h2>合意の記録</h2>
       <select id="recStore" style="margin-bottom:8px"></select>
       <div class="acts" style="margin:0 0 6px"><button class="btn ghost sm" id="bReload">更新</button></div>
@@ -85,6 +113,7 @@
     </section>
   </div>
 </main>
+<div id="idModal" class="hidden"></div>
 
 <script>
 /* ===== 設定 ===== */
@@ -93,7 +122,7 @@ const EMPLOYEE_PAGE = new URL('index.html', location.href).href;
 
 const $ = id => document.getElementById(id);
 let password = sessionStorage.getItem('adminPw') || '';
-let stores = []; let records = []; let uploadTarget = null;
+let stores = []; let records = []; let banks = []; let uploadTarget = null;
 
 async function api(action, data = {}) {
   const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action, password, ...data }) });
@@ -102,7 +131,12 @@ async function api(action, data = {}) {
   return json;
 }
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const storeLink = name => name ? EMPLOYEE_PAGE + '?s=' + encodeURIComponent(name) : EMPLOYEE_PAGE;
+const storeLink = (name, mode) => {
+  const q = new URLSearchParams(); if (name) q.set('s', name); if (mode) q.set('m', mode);
+  const qs = q.toString(); return EMPLOYEE_PAGE + (qs ? '?' + qs : '');
+};
+const lineBankUrl = (name) => 'https://line.me/R/msg/text/?' + encodeURIComponent(
+  `${name ? name + 'です。\n' : ''}給与振込口座の登録をお願いします。\n下のリンクから入力してください。\n${storeLink(name, 'bank')}`);
 const lineUrl = (name) => 'https://line.me/R/msg/text/?' + encodeURIComponent(
   `${name ? name + 'です。\n' : ''}雇用契約書兼労働条件通知書の確認をお願いします。\n下のリンクから店舗・氏名・メールアドレスを入力し、内容を確認して合意の手続きをしてください。\n${storeLink(name)}`);
 
@@ -131,7 +165,10 @@ async function login() {
     $('commonLink').textContent = storeLink('');
     $('cpCommon').onclick = e => copy(storeLink(''), e.target);
     $('lnCommon').href = lineUrl('');
-    loadStores(); loadRecords();
+    $('bankLink').textContent = storeLink('', 'bank');
+    $('cpBank').onclick = e => copy(storeLink('', 'bank'), e.target);
+    $('lnBank').href = lineBankUrl('');
+    loadStores(); loadRecords(); loadBanks();
   } catch (e) { $('eLogin').textContent = e.message; sessionStorage.removeItem('adminPw'); }
 }
 $('bLogin').onclick = () => { password = $('pw').value; login(); };
@@ -148,6 +185,9 @@ function renderStores() {
   const sel = $('recStore'); const cur = sel.value;
   sel.innerHTML = '<option value="">すべての店舗</option>' + stores.map(s => `<option value="${esc(s.name)}">${esc(s.name)}</option>`).join('');
   sel.value = stores.some(s => s.name === cur) ? cur : '';
+  const bs = $('bankStore'); const bcur = bs.value;
+  bs.innerHTML = '<option value="">すべての店舗</option>' + stores.map(s => `<option value="${esc(s.name)}">${esc(s.name)}</option>`).join('');
+  bs.value = stores.some(s => s.name === bcur) ? bcur : '';
 
   const box = $('stores');
   if (!stores.length) { box.innerHTML = '<p class="meta">まだ店舗がありません。下から追加してください。</p>'; return; }
@@ -159,7 +199,8 @@ function renderStores() {
         <span class="badge ${s.hasTemplate ? 'b-ok' : 'b-ng'}">${s.hasTemplate ? '雛形あり' : '雛形なし（受付不可）'}</span></div>
       <div class="meta">
         ${s.hasTemplate ? '更新: ' + esc(s.updatedAt) + ' / 文書ID: ' + esc(s.hash.slice(0, 12)) + '<br>' : ''}
-        通知先: ${s.email ? esc(s.email) : '共通設定（ADMIN_EMAIL）'}
+        通知先: ${s.email ? esc(s.email) : '共通設定（ADMIN_EMAIL）'}<br>
+        本人確認書類: <span class="badge ${s.requireId ? 'b-ok' : 'b-off'}">${s.requireId ? '提出が必要' : '不要'}</span>
       </div>
       <div class="acts"></div>`;
     const acts = el.querySelector('.acts');
@@ -170,6 +211,12 @@ function renderStores() {
       add('店舗用リンクをコピー', 'ghost', b => copy(storeLink(s.name), b));
       const l = document.createElement('a'); l.className = 'btn sm line'; l.textContent = 'LINEで送る'; l.target = '_blank'; l.href = lineUrl(s.name); acts.appendChild(l);
     }
+    add(s.requireId ? '本人確認書類を不要にする' : '本人確認書類を必要にする', 'ghost', async b => {
+      b.disabled = true;
+      try { stores = (await api('adminSetRequireId', { store: s.name, requireId: !s.requireId })).stores; renderStores(); }
+      catch (e) { alert(e.message); b.disabled = false; }
+    });
+    add('口座登録リンクをコピー', 'ghost', b => copy(storeLink(s.name, 'bank'), b));
     add('削除', 'del', async () => {
       if (!confirm(s.name + ' を削除しますか？')) return;
       try { stores = (await api('adminDeleteStore', { name: s.name })).stores; renderStores(); } catch (e) { alert(e.message); }
@@ -209,16 +256,83 @@ function renderRecords() {
     const el = document.createElement('div'); el.className = 'rec';
     el.innerHTML = `<div>
         <span class="store-tag">${esc(r.store)}</span><span class="who">${esc(r.employeeName)}</span>
-        <div class="meta">${esc(r.agreedAt)} / ${esc(r.email)}<br>署名: ${esc(r.signName)} / 文書ID: ${esc(String(r.hash).slice(0, 12))}</div>
+        <div class="meta">${esc(r.agreedAt)} / ${esc(r.email)}<br>署名: ${esc(r.signName)} / 文書ID: ${esc(String(r.hash).slice(0, 12))}<br>
+          本人確認: ${esc(r.idType || '-')}${r.hasBank ? ' / 口座登録あり' : ''}</div>
       </div>`;
+    const btns = document.createElement('div'); btns.style.cssText = 'display:flex;flex-direction:column;gap:6px';
+    if (r.hasId) {
+      const ib = document.createElement('button'); ib.className = 'btn ghost sm'; ib.textContent = '本人確認書類';
+      ib.onclick = async () => {
+        ib.disabled = true;
+        try { showIdImages(r.employeeName, (await api('adminIdImages', { id: r.id })).images); } catch (e) { alert(e.message); }
+        ib.disabled = false;
+      };
+      btns.appendChild(ib);
+    }
     const b = document.createElement('button'); b.className = 'btn ghost sm'; b.textContent = '合意した書類';
     b.onclick = async () => { b.disabled = true; try { openB64Pdf((await api('adminRecordPdf', { id: r.id })).base64); } catch (e) { alert(e.message); } b.disabled = false; };
-    el.appendChild(b);
+    btns.appendChild(b); el.appendChild(btns);
     $('records').appendChild(el);
   });
 }
 $('recStore').onchange = renderRecords;
 $('bReload').onclick = loadRecords;
+
+/* ===== 本人確認書類の表示 ===== */
+function showIdImages(name, images) {
+  const m = $('idModal');
+  m.innerHTML = '<div class="acts" style="justify-content:center;margin-bottom:12px"><button class="btn sm" id="closeId">閉じる</button></div>';
+  images.forEach(img => {
+    const cap = document.createElement('div'); cap.className = 'cap'; cap.textContent = img.name;
+    const el = document.createElement('img'); el.src = 'data:image/jpeg;base64,' + img.base64;
+    m.appendChild(cap); m.appendChild(el);
+  });
+  m.classList.remove('hidden');
+  $('closeId').onclick = () => { m.classList.add('hidden'); m.innerHTML = ''; };
+}
+
+/* ===== 口座一覧 ===== */
+async function loadBanks() {
+  $('banks').innerHTML = '<p class="meta">読み込み中…</p>';
+  try { banks = (await api('adminBankList')).list; renderBanks(); }
+  catch (e) { $('banks').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+function filteredBanks() {
+  const st = $('bankStore').value;
+  let items = banks.filter(b => !st || b.store === st);
+  if ($('bankLatest').checked) {
+    const seen = new Set();
+    items = items.filter(b => { const k = b.store + '|' + String(b.employeeName).replace(/[\s　]/g, ''); if (seen.has(k)) return false; seen.add(k); return true; });
+  }
+  return items;
+}
+function renderBanks() {
+  const items = filteredBanks();
+  if (!items.length) { $('banks').innerHTML = '<p class="meta">まだ口座の登録はありません。</p>'; return; }
+  $('banks').innerHTML = `<div class="tblwrap"><table class="bank"><thead><tr>
+    <th>登録日時</th><th>店舗</th><th>氏名</th><th>銀行</th><th>支店</th><th>種別</th><th>口座番号</th><th>名義</th><th>手数料</th><th>登録方法</th>
+    </tr></thead><tbody>${items.map(b => `<tr>
+      <td>${esc(b.registeredAt)}</td><td>${esc(b.store)}</td><td>${esc(b.employeeName)}</td>
+      <td>${esc(b.bankName)}</td><td>${esc(b.branch)}</td><td>${esc(b.accountType)}</td>
+      <td class="mono">${esc(b.accountNumber)}</td><td>${esc(b.holderKana)}</td>
+      <td class="${b.fee === '無料' ? 'fee-free' : 'fee-self'}">${esc(b.fee)}</td><td>${esc(b.source)}</td>
+    </tr>`).join('')}</tbody></table></div>`;
+}
+$('bankStore').onchange = renderBanks;
+$('bankLatest').onchange = renderBanks;
+$('bBankReload').onclick = loadBanks;
+$('bBankCsv').onclick = () => {
+  const items = filteredBanks();
+  if (!items.length) return alert('出力するデータがありません');
+  const head = ['登録日時', '店舗', '氏名', 'メール', '銀行名', '支店名', '種別', '口座番号', '口座名義', '振込手数料', '登録方法'];
+  const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const rows = items.map(b => [b.registeredAt, b.store, b.employeeName, b.email, b.bankName, b.branch, b.accountType, b.accountNumber, b.holderKana, b.fee, b.source]);
+  const csv = '\ufeff' + [head, ...rows].map(r => r.map(q).join(',')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  a.download = '給与振込口座_' + new Date().toISOString().slice(0, 10) + '.csv';
+  document.body.appendChild(a); a.click(); a.remove();
+};
 
 if (password) login();
 </script>
