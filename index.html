@@ -485,7 +485,7 @@ function showDone(title, rows, withPdf) {
 /* ===== 起動 ===== */
 (async () => {
   try {
-    stores = (await api('stores')).stores;
+    stores = (await api('stores')).stores.map(x => typeof x === 'string' ? { name: x, hasTemplate: true, requireId: false } : x);
     if (!stores.length) return fatal('現在、受付できる店舗がありません。お店に確認してください。');
     $('loading').classList.add('hidden'); $('app').classList.remove('hidden');
     if (presetMode === 'bank') $('goBank').click(); else showMenu();
