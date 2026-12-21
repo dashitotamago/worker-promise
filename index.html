@@ -4,10 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>雇用契約書兼労働条件通知書の確認・合意</title>
+<title>雇用契約・給与口座の手続き</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <style>
-  :root { --main:#7a5230; --bg:#faf7f2; --line:#e3dacd; --ok:#2e7d4f; --ng:#c0392b; }
+  :root { --main:#7a5230; --bg:#faf7f2; --line:#e3dacd; --ok:#2e7d4f; --ng:#c0392b; --warn:#9a6700; }
   * { box-sizing:border-box; }
   body { margin:0; font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif; background:var(--bg); color:#333; line-height:1.7; }
   header { background:var(--main); color:#fff; padding:14px 16px; }
@@ -20,16 +20,22 @@
   .steps div.on { background:var(--main); color:#fff; }
   .steps div.done { background:#d8c6ae; color:#5a3d22; }
   h2 { font-size:16px; margin:0 0 10px; }
+  h3 { font-size:15px; margin:18px 0 6px; padding-top:14px; border-top:1px dashed var(--line); }
   .note { font-size:13px; color:#666; }
   label.f { display:block; font-size:14px; font-weight:bold; margin:14px 0 4px; }
   label.f small { font-weight:normal; color:#888; }
-  input[type=text], input[type=email], select { width:100%; padding:12px; font-size:16px; border:1px solid var(--line); border-radius:8px; background:#fff; }
+  input[type=text], input[type=email], input[type=tel], select { width:100%; padding:12px; font-size:16px; border:1px solid var(--line); border-radius:8px; background:#fff; }
   label.chk { display:flex; gap:10px; align-items:flex-start; padding:12px; border:1px solid var(--line); border-radius:8px; margin:14px 0; cursor:pointer; }
   label.chk input { width:22px; height:22px; margin-top:2px; flex-shrink:0; }
   label.chk.disabled { opacity:.45; cursor:not-allowed; }
+  .radios { display:flex; gap:8px; flex-wrap:wrap; }
+  .radios label { flex:1 1 140px; display:flex; gap:8px; align-items:center; padding:10px 12px; border:1px solid var(--line); border-radius:8px; cursor:pointer; font-size:14px; }
+  .radios input { width:20px; height:20px; }
   button { width:100%; padding:14px; font-size:16px; border:none; border-radius:10px; background:var(--main); color:#fff; font-weight:bold; cursor:pointer; }
   button:disabled { background:#bbb; cursor:not-allowed; }
   button.sub { background:#fff; color:var(--main); border:1px solid var(--main); padding:10px; font-size:14px; font-weight:normal; }
+  .menu button { margin-bottom:12px; text-align:left; padding:16px; }
+  .menu button small { display:block; font-weight:normal; font-size:13px; opacity:.85; }
   .viewer { height:62vh; overflow-y:auto; border:1px solid var(--line); border-radius:8px; background:#8a8a8a; padding:8px; -webkit-overflow-scrolling:touch; }
   .viewer canvas { display:block; width:100%; margin:0 auto 8px; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.3); }
   .readmark { font-size:13px; margin:8px 0; color:var(--ng); }
@@ -41,13 +47,21 @@
   table.info { width:100%; border-collapse:collapse; font-size:14px; margin:8px 0; }
   table.info th { text-align:left; width:32%; color:#777; font-weight:normal; padding:6px 0; vertical-align:top; }
   table.info td { padding:6px 0; word-break:break-all; }
-  .hidden { display:none; }
+  .hidden { display:none !important; }
   .loading { text-align:center; padding:40px 0; color:#888; }
+  .idside { border:1px dashed var(--line); border-radius:8px; padding:10px; margin-top:8px; }
+  .idside .lbl { font-size:14px; font-weight:bold; }
+  .idside img { display:block; max-width:100%; max-height:200px; margin-top:8px; border-radius:6px; }
+  .fileBtn { display:inline-block; padding:10px 14px; border:1px solid var(--main); color:var(--main); border-radius:8px; font-size:14px; margin-top:6px; cursor:pointer; }
+  .fileBtn input { display:none; }
+  .info-ok { background:#e9f5ec; color:var(--ok); padding:8px 10px; border-radius:8px; font-size:13px; margin-top:8px; }
+  .info-warn { background:#fff6dd; color:var(--warn); padding:8px 10px; border-radius:8px; font-size:13px; margin-top:8px; }
+  .alert { background:#fde8e6; color:var(--ng); padding:8px 10px; border-radius:8px; font-size:13px; margin-top:8px; }
 </style>
 </head>
 <body>
 <header>
-  <h1>雇用契約書兼労働条件通知書の確認・合意</h1>
+  <h1 id="hTitle">雇用契約・給与口座の手続き</h1>
   <p id="hStore"></p>
 </header>
 <main>
@@ -55,74 +69,110 @@
   <div id="fatal" class="card hidden"><p class="err" id="fatalMsg"></p></div>
 
   <div id="app" class="hidden">
-    <div class="steps">
-      <div id="s1">① 入力</div>
-      <div id="s2">② 書類の確認</div>
-      <div id="s3">③ 合意</div>
+    <!-- メニュー -->
+    <section id="menu" class="card menu hidden">
+      <h2>手続きを選んでください</h2>
+      <button id="goContract">雇用契約書兼労働条件通知書の確認・合意<small>給与振込口座も一緒に登録できます</small></button>
+      <button id="goBank" class="sub" style="font-weight:bold">給与振込口座の登録のみ<small>契約の手続きが済んでいる方・口座を変更したい方</small></button>
+    </section>
+
+    <!-- ===== 契約フロー ===== -->
+    <div id="contractFlow" class="hidden">
+      <div class="steps">
+        <div id="s1">① 入力</div>
+        <div id="s2">② 書類の確認</div>
+        <div id="s3">③ 合意</div>
+      </div>
+
+      <section id="step1" class="card hidden">
+        <h2>あなたの情報</h2>
+        <label class="f">店舗</label>
+        <select id="iStore"></select>
+        <label class="f">氏名 <small>（フルネーム）</small></label>
+        <input type="text" id="iName" placeholder="山田 花子" autocomplete="name">
+        <label class="f">メールアドレス <small>（控えとPDFが届きます）</small></label>
+        <input type="email" id="iEmail" placeholder="example@gmail.com" autocomplete="email" inputmode="email">
+
+        <h3>受け取り方法</h3>
+        <p class="note">労働基準法により、お店は働く条件（賃金・労働時間など）を書面で渡すことになっています。ご本人が希望した場合は、紙の代わりに電子データ（PDF）で受け取ることもできます。PDFはこの画面でいつでも保存・印刷できます。<br>紙で受け取りたい場合は、ここでは進まずにお店へ伝えてください。</p>
+        <label class="chk"><input type="checkbox" id="cConsent"><span>紙ではなく、<b>電子データ（PDF）で受け取ること</b>を希望します。</span></label>
+        <button id="bNext1" disabled>次へ（書類を確認する）</button>
+        <div class="row"><button class="sub" id="bMenu1">最初の画面に戻る</button></div>
+      </section>
+
+      <section id="step2" class="card hidden">
+        <h2>雇用契約書兼労働条件通知書</h2>
+        <p class="note">最後までスクロールすると、確認のチェックができるようになります。</p>
+        <div class="viewer" id="viewer"><div class="loading">PDFを読み込み中…</div></div>
+        <div class="readmark" id="readmark">▼ 最後までスクロールしてください</div>
+        <div class="row">
+          <button class="sub" id="bDl">PDFを保存</button>
+          <button class="sub" id="bOpen">開いて印刷</button>
+        </div>
+        <label class="chk disabled" id="lRead"><input type="checkbox" id="cRead" disabled><span>書類の内容を最後まで確認しました。</span></label>
+        <button id="bNext2" disabled>次へ</button>
+        <div class="row"><button class="sub" id="bBack2">入力に戻る</button></div>
+      </section>
+
+      <section id="step3" class="card hidden">
+        <h2>合意の手続き</h2>
+        <table class="info">
+          <tr><th>店舗</th><td id="cfStore"></td></tr>
+          <tr><th>氏名</th><td id="cfName"></td></tr>
+          <tr><th>メール</th><td id="cfEmail"></td></tr>
+        </table>
+
+        <!-- 本人確認書類 -->
+        <div id="idBox" class="hidden">
+          <h3>本人確認書類の提出 <small style="color:var(--ng)">（必須）</small></h3>
+          <p class="note">どちらか1つを選び、写真を撮るか画像を選んでください。文字がはっきり読めるように撮影してください。</p>
+          <div class="radios">
+            <label><input type="radio" name="idType" value="license">運転免許証（表・裏）</label>
+            <label><input type="radio" name="idType" value="mynumber">マイナンバーカード（表のみ）</label>
+          </div>
+          <div class="alert hidden" id="mnWarn">マイナンバーカードは<b>表面だけ</b>を提出してください。裏面（マイナンバーが書いてある面）は提出しないでください。</div>
+          <div id="idSides"></div>
+        </div>
+
+        <!-- 口座 -->
+        <h3>給与振込口座 <small style="color:#888;font-weight:normal">（任意）</small></h3>
+        <label class="chk"><input type="checkbox" id="cBank"><span>給与振込口座を一緒に登録する</span></label>
+        <div id="bankBoxC" class="hidden"></div>
+
+        <h3>署名</h3>
+        <label class="f">フルネーム <small>（確認のため、もう一度入力）</small></label>
+        <input type="text" id="iSign" placeholder="山田 花子">
+        <label class="chk"><input type="checkbox" id="cAgree"><span>雇用契約書兼労働条件通知書の内容を確認し、その内容に同意します。</span></label>
+        <button id="bAgree" disabled>同意して送信する</button>
+        <div class="err" id="e3"></div>
+        <div class="row"><button class="sub" id="bBack3">書類に戻る</button></div>
+      </section>
     </div>
 
-    <!-- STEP1 入力・電子交付の希望 -->
-    <section id="step1" class="card hidden">
-      <h2>あなたの情報</h2>
+    <!-- ===== 口座のみ ===== -->
+    <section id="bankOnly" class="card hidden">
+      <h2>給与振込口座の登録</h2>
       <label class="f">店舗</label>
-      <select id="iStore"></select>
+      <select id="bStore"></select>
       <label class="f">氏名 <small>（フルネーム）</small></label>
-      <input type="text" id="iName" placeholder="山田 花子" autocomplete="name">
-      <label class="f">メールアドレス <small>（合意の控えとPDFが届きます）</small></label>
-      <input type="email" id="iEmail" placeholder="example@gmail.com" autocomplete="email" inputmode="email">
-
-      <h2 style="margin-top:22px">受け取り方法</h2>
-      <p class="note">労働基準法により、お店は働く条件（賃金・労働時間など）を書面で渡すことになっています。ご本人が希望した場合は、紙の代わりに電子データ（PDF）で受け取ることもできます。PDFはこの画面でいつでも保存・印刷できます。<br>紙で受け取りたい場合は、ここでは進まずにお店へ伝えてください。</p>
-      <label class="chk"><input type="checkbox" id="cConsent"><span>紙ではなく、<b>電子データ（PDF）で受け取ること</b>を希望します。</span></label>
-      <button id="bNext1" disabled>次へ（書類を確認する）</button>
-      <div class="err" id="e1"></div>
-    </section>
-
-    <!-- STEP2 書類確認 -->
-    <section id="step2" class="card hidden">
-      <h2>雇用契約書兼労働条件通知書</h2>
-      <p class="note">最後までスクロールすると、確認のチェックができるようになります。</p>
-      <div class="viewer" id="viewer"><div class="loading">PDFを読み込み中…</div></div>
-      <div class="readmark" id="readmark">▼ 最後までスクロールしてください</div>
-      <div class="row">
-        <button class="sub" id="bDl">PDFを保存</button>
-        <button class="sub" id="bOpen">開いて印刷</button>
-      </div>
-      <label class="chk disabled" id="lRead"><input type="checkbox" id="cRead" disabled><span>書類の内容を最後まで確認しました。</span></label>
-      <button id="bNext2" disabled>次へ</button>
-      <div class="row"><button class="sub" id="bBack2">入力に戻る</button></div>
-    </section>
-
-    <!-- STEP3 合意 -->
-    <section id="step3" class="card hidden">
-      <h2>合意の手続き</h2>
-      <table class="info">
-        <tr><th>店舗</th><td id="cfStore"></td></tr>
-        <tr><th>氏名</th><td id="cfName"></td></tr>
-        <tr><th>メール</th><td id="cfEmail"></td></tr>
-      </table>
-      <label class="f">署名 <small>（確認のため、もう一度フルネームを入力）</small></label>
-      <input type="text" id="iSign" placeholder="山田 花子">
-      <label class="chk"><input type="checkbox" id="cAgree"><span>雇用契約書兼労働条件通知書の内容を確認し、その内容に同意します。</span></label>
-      <button id="bAgree" disabled>同意して送信する</button>
-      <div class="row"><button class="sub" id="bBack3">書類に戻る</button></div>
-      <div class="err" id="e3"></div>
+      <input type="text" id="bName" placeholder="山田 花子" autocomplete="name">
+      <label class="f">メールアドレス <small>（登録の控えが届きます）</small></label>
+      <input type="email" id="bEmail" placeholder="example@gmail.com" autocomplete="email" inputmode="email">
+      <div id="bankBoxB"></div>
+      <button id="bBankSubmit" style="margin-top:16px">登録する</button>
+      <div class="err" id="eB"></div>
+      <div class="row"><button class="sub" id="bMenu2">最初の画面に戻る</button></div>
     </section>
 
     <!-- 完了 -->
     <section id="done" class="card hidden">
       <div class="done-box">
         <div class="big">✓</div>
-        <h2>合意が完了しました</h2>
-        <p class="note">入力したメールアドレスに控えとPDFが届きます。<br>届かない場合は迷惑メールフォルダも確認してください。</p>
+        <h2 id="doneTitle">完了しました</h2>
+        <p class="note">入力したメールアドレスに控えが届きます。<br>届かない場合は迷惑メールフォルダも確認してください。</p>
       </div>
-      <table class="info">
-        <tr><th>店舗</th><td id="dStore"></td></tr>
-        <tr><th>氏名</th><td id="dName"></td></tr>
-        <tr><th>合意日時</th><td id="dAt"></td></tr>
-        <tr><th>文書ID</th><td id="dHash"></td></tr>
-      </table>
-      <button class="sub" id="bDl2">PDFを保存</button>
+      <table class="info" id="doneInfo"></table>
+      <button class="sub hidden" id="bDl2">PDFを保存</button>
     </section>
   </div>
 </main>
@@ -130,13 +180,17 @@
 <script>
 /* ===== 設定 ===== */
 const API_URL = 'https://script.google.com/macros/s/AKfycbxgK3HIiAKM7Aj1dnF2fJH6q-mjoCkhPhkoL1oKCzu28R2XyPx817xMI1aLfp_Hrcg4/exec';
+const FREE_BANK = '三菱UFJ銀行';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 const ua = navigator.userAgent;
-const presetStore = new URLSearchParams(location.search).get('s');
+const params = new URLSearchParams(location.search);
+const presetStore = params.get('s');
+const presetMode = params.get('m');  // 'bank' で口座登録のみ
 const $ = id => document.getElementById(id);
-let doc = null;          // {store, bytes, hash}
-let isRead = false;
+let stores = [];
+let doc = null; let isRead = false;
+const idImages = {};  // side index -> base64
 
 async function api(action, data = {}) {
   const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action, ua, ...data }) });
@@ -149,27 +203,98 @@ function b64ToBytes(b64) {
   for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
   return a;
 }
-function showStep(n) {
-  ['step1', 'step2', 'step3', 'done'].forEach(s => $(s).classList.add('hidden'));
-  $(n === 4 ? 'done' : 'step' + n).classList.remove('hidden');
-  [1, 2, 3].forEach(i => $('s' + i).className = i < n ? 'done' : (i === n ? 'on' : ''));
-  window.scrollTo(0, 0);
-}
+const emailOk = v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+const norm = s => String(s).replace(/[\s　]/g, '');
 function fatal(msg) {
   $('loading').classList.add('hidden'); $('app').classList.add('hidden');
   $('fatal').classList.remove('hidden'); $('fatalMsg').textContent = msg;
 }
-function pdfBlobUrl() { return URL.createObjectURL(new Blob([doc.bytes], { type: 'application/pdf' })); }
-function downloadPdf() {
-  if (!doc) return;
-  const a = document.createElement('a');
-  a.href = pdfBlobUrl(); a.download = '雇用契約書兼労働条件通知書.pdf';
-  document.body.appendChild(a); a.click(); a.remove();
+function hideAll() { ['menu', 'contractFlow', 'bankOnly', 'done'].forEach(id => $(id).classList.add('hidden')); window.scrollTo(0, 0); }
+function showMenu() { hideAll(); $('menu').classList.remove('hidden'); $('hStore').textContent = ''; }
+function showStep(n) {
+  hideAll(); $('contractFlow').classList.remove('hidden');
+  ['step1', 'step2', 'step3'].forEach(s => $(s).classList.add('hidden'));
+  $('step' + n).classList.remove('hidden');
+  [1, 2, 3].forEach(i => $('s' + i).className = i < n ? 'done' : (i === n ? 'on' : ''));
 }
-function openPdf() { if (doc) window.open(pdfBlobUrl(), '_blank'); }
+function fillStores(sel, list) {
+  sel.innerHTML = '<option value="">選択してください</option>';
+  list.forEach(s => { const o = document.createElement('option'); o.value = s.name; o.textContent = s.name; sel.appendChild(o); });
+  if (presetStore && list.some(s => s.name === presetStore)) sel.value = presetStore;
+}
+
+/* ===== 口座フォーム（契約時・口座のみ 共通） ===== */
+function buildBankForm(box, onChange) {
+  box.innerHTML = `
+    <label class="f">銀行名</label>
+    <select data-k="bankSel"><option value="">選択してください</option><option>${FREE_BANK}</option><option value="other">その他の銀行</option></select>
+    <input type="text" data-k="bankOther" class="hidden" placeholder="銀行名（例：○○銀行、ゆうちょ銀行）" style="margin-top:6px">
+    <div data-k="feeOk" class="info-ok hidden">${FREE_BANK}は振込手数料が<b>無料</b>です。</div>
+    <div data-k="feeWarn" class="hidden">
+      <div class="info-warn">${FREE_BANK}以外の銀行の場合、給与の<b>振込手数料はご本人の負担</b>（給与から差し引き）になります。手数料をなくしたい場合は${FREE_BANK}の口座を登録してください。</div>
+      <label class="chk"><input type="checkbox" data-k="feeAgree"><span>振込手数料が自分の負担になることを了承します。</span></label>
+    </div>
+    <label class="f">支店名</label>
+    <input type="text" data-k="branch" placeholder="例：常滑支店">
+    <label class="f">口座の種類</label>
+    <div class="radios">
+      <label><input type="radio" data-k="type" name="t_${box.id}" value="普通" checked>普通</label>
+      <label><input type="radio" data-k="type" name="t_${box.id}" value="当座">当座</label>
+    </div>
+    <label class="f">口座番号 <small>（7桁）</small></label>
+    <input type="tel" data-k="number" inputmode="numeric" maxlength="7" placeholder="1234567">
+    <label class="f">口座名義 <small>（カタカナ）</small></label>
+    <input type="text" data-k="holder" placeholder="ヤマダ ハナコ">`;
+  const q = k => box.querySelector(`[data-k="${k}"]`);
+  const refresh = () => {
+    const sel = q('bankSel').value;
+    q('bankOther').classList.toggle('hidden', sel !== 'other');
+    q('feeOk').classList.toggle('hidden', sel !== FREE_BANK);
+    const otherName = q('bankOther').value.trim();
+    const isFreeTyped = sel === 'other' && norm(otherName) === norm(FREE_BANK);
+    q('feeWarn').classList.toggle('hidden', !(sel === 'other' && !isFreeTyped));
+    onChange && onChange();
+  };
+  box.addEventListener('input', refresh); box.addEventListener('change', refresh);
+  return {
+    get() {
+      const sel = q('bankSel').value;
+      const bankName = sel === 'other' ? q('bankOther').value.trim() : sel;
+      return {
+        bankName, branch: q('branch').value.trim(),
+        accountType: box.querySelector('[data-k="type"]:checked').value,
+        accountNumber: q('number').value.replace(/[^0-9]/g, ''),
+        holderKana: q('holder').value.trim(),
+        feeAgreed: norm(bankName) === norm(FREE_BANK) ? true : q('feeAgree').checked
+      };
+    },
+    validate() {
+      const b = this.get();
+      if (!b.bankName) return '銀行名を入力してください';
+      if (!b.branch) return '支店名を入力してください';
+      if (!/^\d{7}$/.test(b.accountNumber)) return '口座番号は7桁の数字で入力してください';
+      if (!b.holderKana) return '口座名義（カタカナ）を入力してください';
+      if (!/^[ァ-ヶー\s　（）()．.・]+$/.test(b.holderKana)) return '口座名義はカタカナで入力してください';
+      if (!b.feeAgreed) return '振込手数料の負担について確認してください';
+      return '';
+    }
+  };
+}
+const bankC = buildBankForm($('bankBoxC'), () => upd3());
+const bankB = buildBankForm($('bankBoxB'));
+
+/* ===== メニュー ===== */
+$('goContract').onclick = () => {
+  const list = stores.filter(s => s.hasTemplate);
+  if (!list.length) return alert('現在、契約の手続きを受付している店舗がありません。お店に確認してください。');
+  fillStores($('iStore'), list); upd1(); showStep(1);
+};
+$('goBank').onclick = () => {
+  hideAll(); fillStores($('bStore'), stores); $('bankOnly').classList.remove('hidden');
+};
+$('bMenu1').onclick = showMenu; $('bMenu2').onclick = showMenu;
 
 /* ===== STEP1 ===== */
-const emailOk = v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 function upd1() {
   $('bNext1').disabled = !($('iStore').value && $('iName').value.trim() && emailOk($('iEmail').value.trim()) && $('cConsent').checked);
 }
@@ -223,53 +348,147 @@ $('viewer').addEventListener('scroll', () => {
   const v = $('viewer');
   if (doc && v.scrollTop + v.clientHeight >= v.scrollHeight - 30) markRead();
 });
+function pdfUrl() { return URL.createObjectURL(new Blob([doc.bytes], { type: 'application/pdf' })); }
+function downloadPdf() {
+  if (!doc) return;
+  const a = document.createElement('a'); a.href = pdfUrl(); a.download = '雇用契約書兼労働条件通知書.pdf';
+  document.body.appendChild(a); a.click(); a.remove();
+}
+$('bDl').onclick = downloadPdf; $('bDl2').onclick = downloadPdf;
+$('bOpen').onclick = () => doc && window.open(pdfUrl(), '_blank');
 $('cRead').onchange = () => $('bNext2').disabled = !$('cRead').checked;
-$('bDl').onclick = downloadPdf; $('bOpen').onclick = openPdf; $('bDl2').onclick = downloadPdf;
 $('bBack2').onclick = () => showStep(1);
 $('bNext2').onclick = () => {
   $('cfStore').textContent = $('iStore').value;
   $('cfName').textContent = $('iName').value.trim();
   $('cfEmail').textContent = $('iEmail').value.trim();
-  showStep(3);
+  const st = stores.find(s => s.name === $('iStore').value);
+  $('idBox').classList.toggle('hidden', !(st && st.requireId));
+  showStep(3); upd3();
 };
 
+/* ===== 本人確認書類 ===== */
+const SIDES = { license: ['運転免許証 表面', '運転免許証 裏面'], mynumber: ['マイナンバーカード 表面'] };
+function currentIdType() { const r = document.querySelector('input[name=idType]:checked'); return r ? r.value : ''; }
+document.querySelectorAll('input[name=idType]').forEach(r => r.onchange = () => {
+  Object.keys(idImages).forEach(k => delete idImages[k]);
+  const t = currentIdType();
+  $('mnWarn').classList.toggle('hidden', t !== 'mynumber');
+  $('idSides').innerHTML = '';
+  SIDES[t].forEach((label, i) => {
+    const d = document.createElement('div'); d.className = 'idside';
+    d.innerHTML = `<div class="lbl"></div>
+      <label class="fileBtn">撮影・画像を選ぶ<input type="file" accept="image/*"></label>
+      <div class="note" data-st>未選択</div><img class="hidden">`;
+    d.querySelector('.lbl').textContent = label;
+    d.querySelector('input').onchange = async e => {
+      const f = e.target.files[0]; if (!f) return;
+      d.querySelector('[data-st]').textContent = '読み込み中…';
+      try {
+        const dataUrl = await resizeImage(f, 1600, 0.85);
+        idImages[i] = dataUrl.split(',')[1];
+        const img = d.querySelector('img'); img.src = dataUrl; img.classList.remove('hidden');
+        d.querySelector('[data-st]').textContent = '✓ 選択済み（撮り直す場合はもう一度ボタンを押してください）';
+      } catch (err) { d.querySelector('[data-st]').textContent = '画像を読み込めませんでした。別の画像を選んでください。'; }
+      upd3();
+    };
+    $('idSides').appendChild(d);
+  });
+  upd3();
+});
+function resizeImage(file, max, q) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      let { width: w, height: h } = img;
+      const s = Math.min(1, max / Math.max(w, h)); w = Math.round(w * s); h = Math.round(h * s);
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL('image/jpeg', q));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('画像エラー')); };
+    img.src = url;
+  });
+}
+function idReady() {
+  if ($('idBox').classList.contains('hidden')) return true;
+  const t = currentIdType(); if (!t) return false;
+  return SIDES[t].every((_, i) => idImages[i]);
+}
+
 /* ===== STEP3 ===== */
-const upd3 = () => $('bAgree').disabled = !($('cAgree').checked && $('iSign').value.trim());
+$('cBank').onchange = () => { $('bankBoxC').classList.toggle('hidden', !$('cBank').checked); upd3(); };
+function upd3() {
+  $('bAgree').disabled = !($('cAgree').checked && $('iSign').value.trim() && idReady());
+}
 $('cAgree').onchange = upd3; $('iSign').oninput = upd3;
 $('bBack3').onclick = () => showStep(2);
 $('bAgree').onclick = async () => {
   $('e3').textContent = '';
-  const norm = s => s.replace(/[\s　]/g, '');
-  if (norm($('iSign').value) !== norm($('iName').value)) {
-    $('e3').textContent = '署名欄の氏名が、最初に入力した氏名と一致しません'; return;
+  if (norm($('iSign').value) !== norm($('iName').value)) { $('e3').textContent = '署名欄の氏名が、最初に入力した氏名と一致しません'; return; }
+  if (!idReady()) { $('e3').textContent = '本人確認書類の画像を添付してください'; return; }
+  let bank = null;
+  if ($('cBank').checked) {
+    const msg = bankC.validate(); if (msg) { $('e3').textContent = '給与振込口座：' + msg; return; }
+    bank = bankC.get();
   }
-  $('bAgree').disabled = true; $('bAgree').textContent = '送信中…';
+  const t = $('idBox').classList.contains('hidden') ? '' : currentIdType();
+  $('bAgree').disabled = true; $('bAgree').textContent = '送信中…（画像があると少し時間がかかります）';
   try {
     const r = await api('agree', {
       store: doc.store, employeeName: $('iName').value.trim(), email: $('iEmail').value.trim(),
-      signName: $('iSign').value.trim(), electronicConsent: $('cConsent').checked, hash: doc.hash
+      signName: $('iSign').value.trim(), electronicConsent: $('cConsent').checked, hash: doc.hash,
+      idType: t, idImages: t ? SIDES[t].map((_, i) => idImages[i]) : [], bank
     });
-    $('dStore').textContent = doc.store;
-    $('dName').textContent = $('iName').value.trim();
-    $('dAt').textContent = r.agreedAt;
-    $('dHash').textContent = r.hash.slice(0, 16) + '…';
-    showStep(4);
+    showDone('合意が完了しました', [
+      ['店舗', doc.store], ['氏名', $('iName').value.trim()], ['合意日時', r.agreedAt],
+      ['文書ID', r.hash.slice(0, 16) + '…'],
+      ...(t ? [['本人確認書類', '提出済み']] : []),
+      ...(bank ? [['給与振込口座', bank.bankName + ' ' + bank.branch + '（登録済み）']] : [])
+    ], true);
   } catch (err) {
     $('e3').textContent = err.message; $('bAgree').textContent = '同意して送信する'; upd3();
   }
 };
 
+/* ===== 口座のみ ===== */
+$('bBankSubmit').onclick = async () => {
+  $('eB').textContent = '';
+  if (!$('bStore').value) return $('eB').textContent = '店舗を選んでください';
+  if (!$('bName').value.trim()) return $('eB').textContent = '氏名を入力してください';
+  if (!emailOk($('bEmail').value.trim())) return $('eB').textContent = 'メールアドレスが正しくありません';
+  const msg = bankB.validate(); if (msg) return $('eB').textContent = msg;
+  const bank = bankB.get();
+  $('bBankSubmit').disabled = true; $('bBankSubmit').textContent = '送信中…';
+  try {
+    const r = await api('bank', { store: $('bStore').value, employeeName: $('bName').value.trim(), email: $('bEmail').value.trim(), bank });
+    showDone('口座の登録が完了しました', [
+      ['店舗', $('bStore').value], ['氏名', $('bName').value.trim()], ['登録日時', r.registeredAt],
+      ['銀行', bank.bankName + ' ' + bank.branch],
+      ['口座', bank.accountType + ' ****' + bank.accountNumber.slice(-3)],
+      ['振込手数料', norm(bank.bankName) === norm(FREE_BANK) ? '無料' : 'ご本人負担']
+    ], false);
+  } catch (err) { $('eB').textContent = err.message; }
+  $('bBankSubmit').disabled = false; $('bBankSubmit').textContent = '登録する';
+};
+
+function showDone(title, rows, withPdf) {
+  hideAll(); $('done').classList.remove('hidden');
+  $('doneTitle').textContent = title;
+  const t = $('doneInfo'); t.innerHTML = '';
+  rows.forEach(([k, v]) => { const tr = t.insertRow(); const th = document.createElement('th'); th.textContent = k; tr.appendChild(th); tr.insertCell().textContent = v; });
+  $('bDl2').classList.toggle('hidden', !withPdf);
+}
+
 /* ===== 起動 ===== */
 (async () => {
   try {
-    const { stores } = await api('stores');
+    stores = (await api('stores')).stores;
     if (!stores.length) return fatal('現在、受付できる店舗がありません。お店に確認してください。');
-    $('iStore').innerHTML = '<option value="">選択してください</option>' +
-      stores.map(s => `<option></option>`).join('');
-    stores.forEach((s, i) => { const o = $('iStore').options[i + 1]; o.value = s; o.textContent = s; });
-    if (presetStore && stores.includes(presetStore)) $('iStore').value = presetStore;
     $('loading').classList.add('hidden'); $('app').classList.remove('hidden');
-    showStep(1);
+    if (presetMode === 'bank') $('goBank').click(); else showMenu();
   } catch (err) { fatal(err.message); }
 })();
 </script>
