@@ -142,8 +142,8 @@
             <select id="eDays"><option value="">選択してください</option>
               <option value="1">週1日</option><option value="2">週2日</option><option value="3">週3日</option><option value="4">週4日</option>
               <option value="5">週5日</option><option value="6">週6日</option><option value="7">週7日</option></select></div>
-          <div><label class="f">時間帯</label>
-            <select id="eTb"><option value="">選択してください</option><option>昼のみ</option><option>夜のみ</option><option>昼・夜どちらも</option><option>相談</option></select></div>
+          <div><label class="f">時間帯 <small>（1時間単位）</small></label>
+            <div style="display:flex;gap:6px;align-items:center"><select id="eFrom"></select><span>〜</span><select id="eTo"></select></div></div>
         </div>
         <label class="f">曜日 <small>（複数選べます）</small></label>
         <div class="wd" id="eWd"></div>
@@ -167,6 +167,9 @@
     <section id="tab-questions" class="hidden">
       <div class="card">
         <h2>面接の質問項目</h2>
+        <label class="f">対象</label>
+        <select id="qStore"></select>
+        <p class="meta" id="qInfo" style="margin:6px 0 12px"></p>
         <div class="notice">
           公正な採用のため、<b>本籍・出生地、家族の職業や収入、住宅の状況、宗教、支持政党、思想・信条、尊敬する人物、購読新聞</b>など、仕事に関係のないことは質問しないようにしましょう（厚生労働省「公正な採用選考の基本」）。
         </div>
@@ -174,6 +177,7 @@
         <div class="acts">
           <button class="btn ghost sm" id="bAddQ">＋ 質問を追加</button>
           <button class="btn sm" id="bSaveQ">保存</button>
+          <button class="btn del sm" id="bResetQ">共通の質問に戻す</button>
         </div>
         <div class="err" id="eQ"></div>
       </div>
@@ -188,10 +192,23 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbxgK3HIiAKM7Aj1dnF2fJH6
 const CONTRACT_PAGE = new URL('index.html', location.href).href;
 const WEEKDAYS = ['月', '火', '水', '木', '金', '土', '日', '祝'];
 const STUDENTS = ['高校生', '専門学生', '短大生', '大学生', '大学院生'];
+/* ===== シフト時間（1時間単位） ===== */
+const HOUR_MIN = 6, HOUR_MAX = 26;  // 6:00〜翌2:00
+const hourLabel = h => h >= 24 ? `翌${h - 24}:00` : `${h}:00`;
+const parseBand = tb => { const m = /^(\d{1,2}):00-(\d{1,2}):00$/.exec(tb || ''); return m ? { from: +m[1], to: +m[2] } : null; };
+const bandText = tb => { const b = parseBand(tb); return b ? hourLabel(b.from) + '〜' + hourLabel(b.to) : (tb || ''); };
+const makeBand = (f, t) => `${String(f).padStart(2, '0')}:00-${String(t).padStart(2, '0')}:00`;
+function fillHours(fromSel, toSel) {
+  fromSel.innerHTML = '<option value="">開始</option>' + Array.from({ length: HOUR_MAX - HOUR_MIN }, (_, i) => HOUR_MIN + i).map(h => `<option value="${h}">${hourLabel(h)}</option>`).join('');
+  toSel.innerHTML = '<option value="">終了</option>' + Array.from({ length: HOUR_MAX - HOUR_MIN }, (_, i) => HOUR_MIN + 1 + i).map(h => `<option value="${h}">${hourLabel(h)}</option>`).join('');
+}
+
 
 const $ = id => document.getElementById(id);
 let password = sessionStorage.getItem('ivPw') || '';
-let role = ''; let stores = []; let statuses = []; let questions = []; let list = []; let editingId = null;
+let role = ''; let stores = []; let statuses = []; let list = []; let editingId = null;
+let qData = { common: [], byStore: {}, custom: [] };
+const questionsFor = store => qData.byStore[store] || qData.common;
 
 async function api(action, data = {}) {
   const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action, password, ...data }) });
@@ -209,7 +226,18 @@ function age(b) {
 }
 const SCHOOL = { 高校生: '高校', 専門学生: '専門学校', 短大生: '短大', 大学生: '大学', 大学院生: '大学院' };
 const attrText = r => r.attribute ? (STUDENTS.includes(r.attribute) && r.grade ? SCHOOL[r.attribute] + r.grade + '年生' : r.attribute) : '';
-const shiftText = r => r.shiftDays ? `週${r.shiftDays}日${r.shiftWeekdays ? '（' + String(r.shiftWeekdays).split(',').join('・') + '）' : ''}${r.shiftTimeBand ? ' ' + r.shiftTimeBand : ''}` : '未入力';
+const shiftText = r => r.shiftDays ? `週${r.shiftDays}日${r.shiftWeekdays ? '（' + String(r.shiftWeekdays).split(',').join('・') + '）' : ''}${r.shiftTimeBand ? ' ' + bandText(r.shiftTimeBand) : ''}` : '未入力';
+// 面接のシフト希望と、契約で本人が同意したシフト希望の比較
+function shiftCompare(r) {
+  const a = r.agreements[0]; if (!a || !a.shiftDays) return null;
+  const set = v => String(v || '').split(',').filter(Boolean).sort().join(',');
+  const rows = [
+    ['週の日数', r.shiftDays ? '週' + r.shiftDays + '日' : '未入力', '週' + a.shiftDays + '日', String(r.shiftDays) === String(a.shiftDays)],
+    ['曜日', String(r.shiftWeekdays || '').split(',').filter(Boolean).join('・') || '未入力', String(a.shiftWeekdays).split(',').join('・'), set(r.shiftWeekdays) === set(a.shiftWeekdays)],
+    ['時間帯', bandText(r.shiftTimeBand) || '未入力', bandText(a.shiftTimeBand), String(r.shiftTimeBand) === String(a.shiftTimeBand)]
+  ];
+  return { rows, ok: rows.every(x => x[3]), at: a.agreedAt };
+}
 const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
 async function copy(text, btn) {
   try { await navigator.clipboard.writeText(text); const t = btn.textContent; btn.textContent = 'コピーしました'; setTimeout(() => btn.textContent = t, 1500); }
@@ -229,9 +257,9 @@ async function login() {
     sessionStorage.setItem('ivPw', password);
     $('login').classList.add('hidden'); $('app').classList.remove('hidden');
     $('bLogout').classList.remove('hidden'); $('roleLabel').classList.remove('hidden');
-    $('roleLabel').textContent = role === 'full' ? '管理者（本人確認書類を表示可）' : 'スタッフ';
+    $('roleLabel').textContent = 'スタッフ';
     const [st, q] = await Promise.all([api('ivStores'), api('ivQuestions')]);
-    stores = st.stores; questions = q.questions;
+    stores = st.stores; qData = q;
     initSelects(); await loadList();
   } catch (e) { $('eLogin').textContent = e.message; sessionStorage.removeItem('ivPw'); }
 }
@@ -244,6 +272,8 @@ function initSelects() {
   $('fStore').innerHTML = opts(stores, 'すべての店舗');
   $('eStore').innerHTML = opts(stores, stores.length ? '' : '（契約管理サイトで店舗を登録してください）');
   if (stores.length) $('eStore').value = sessionStorage.getItem('ivStore') && stores.includes(sessionStorage.getItem('ivStore')) ? sessionStorage.getItem('ivStore') : stores[0];
+  $('qStore').innerHTML = '<option value="">共通（店舗ごとの設定がない店舗で使う）</option>' + opts(stores);
+  fillHours($('eFrom'), $('eTo'));
   $('eWd').innerHTML = WEEKDAYS.map(d => `<label><input type="checkbox" value="${d}">${d}</label>`).join('');
 }
 
@@ -287,6 +317,7 @@ function renderList() {
       <div class="meta">${esc(r.store)}${attrText(r) ? ' / ' + esc(attrText(r)) : ''} / 面接 ${esc(r.interviewDate || '-')}</div>
       <div>
         <span class="tag">${esc(shiftText(r))}</span>
+        ${(c => c ? `<span class="tag ${c.ok ? 'ok' : 'ng'}">${c.ok ? 'シフト希望 一致' : 'シフト希望 相違あり'}</span>` : '')(shiftCompare(r))}
         <span class="tag ${r.agreements.length ? 'ok' : ''}">${r.agreements.length ? '契約合意済' : '契約未'}</span>
         <span class="tag ${r.bank ? 'ok' : ''}">${r.bank ? '口座登録済' : '口座未'}</span>
       </div>`;
@@ -327,6 +358,12 @@ function showDetail(id) {
       </table>
       <h3>シフト希望</h3>
       <div>${esc(shiftText(r))}</div>
+      ${(c => !c ? '<p class="meta">契約でのシフト希望はまだありません。</p>' : `
+        <div style="margin-top:8px;padding:10px;border-radius:8px;background:${c.ok ? '#e9f5ec' : '#fde8e6'}">
+          <b style="color:${c.ok ? 'var(--ok)' : 'var(--ng)'}">${c.ok ? '✓ 契約時の希望と一致しています' : '⚠ 契約時の希望と違うところがあります'}</b>
+          <table class="info" style="margin-top:6px"><tr><th></th><td><b>面接</b></td><td><b>契約（${esc(c.at)}）</b></td></tr>
+          ${c.rows.map(x => `<tr><th>${x[0]}</th><td>${esc(x[1])}</td><td style="${x[3] ? '' : 'color:var(--ng);font-weight:bold'}">${esc(x[2])}${x[3] ? '' : ' ⚠'}</td></tr>`).join('')}
+          </table></div>`)(shiftCompare(r))}
       <h3>面接での質問と回答</h3>
       ${r.qa.filter(x => x.a).length ? r.qa.filter(x => x.a).map(x => `<div class="qaView"><b>${esc(x.q)}</b>${esc(x.a)}</div>`).join('') : '<p class="meta">回答の記録はありません。</p>'}
       <h3>特記事項</h3>
@@ -341,12 +378,8 @@ function showDetail(id) {
       <h3>合意の記録</h3>
       <div id="dAgreements"></div>
       <h3>給与振込口座</h3>
-      ${r.bank ? `<table class="info">
-        <tr><th>銀行</th><td>${esc(r.bank.bankName)} ${esc(r.bank.branch)}</td></tr>
-        <tr><th>口座</th><td>${esc(r.bank.accountType)} ${esc(r.bank.accountNumber)}（${esc(r.bank.holderKana)}）</td></tr>
-        <tr><th>手数料</th><td>${esc(r.bank.fee)}</td></tr>
-        <tr><th>登録日時</th><td>${esc(r.bank.registeredAt)}</td></tr></table>
-        ${role === 'full' ? '' : '<p class="meta">口座番号は下3桁のみ表示しています。</p>'}` : '<p class="meta">まだ登録されていません。</p>'}
+      ${r.bank ? `<p style="font-size:14px">登録済み（${esc(r.bank.registeredAt)}）</p>
+        <p class="lock">🔒 口座の内容は契約書管理サイトでのみ確認できます。</p>` : '<p class="meta">まだ登録されていません。</p>'}
     </div>
 
     <div class="acts"><button class="btn del sm" id="dDelete">この記録を削除</button></div>`;
@@ -379,22 +412,12 @@ function showDetail(id) {
   r.agreements.forEach(x => {
     const d = document.createElement('div'); d.style.cssText = 'border-bottom:1px solid var(--line);padding:8px 0';
     d.innerHTML = `<div style="font-size:14px"><b>${esc(x.agreedAt)}</b> 合意</div>
-      <div class="meta">文書ID: ${esc(x.hash)} / シフト希望: ${x.shiftDays ? '週' + esc(x.shiftDays) + '日（' + esc(String(x.shiftWeekdays).split(',').join('・')) + '）' + esc(x.shiftTimeBand) : '-'}<br>本人確認: ${esc(x.idType || '-')}</div>
+      <div class="meta">文書ID: ${esc(x.hash)} / シフト希望: ${x.shiftDays ? '週' + esc(x.shiftDays) + '日（' + esc(String(x.shiftWeekdays).split(',').join('・')) + '）' + esc(bandText(x.shiftTimeBand)) : '-'}<br>本人確認書類: ${x.idSubmitted ? '提出済み（🔒 契約書管理サイトでのみ確認できます）' : '-'}</div>
       <div class="acts"></div>`;
     const acts = d.querySelector('.acts');
     const pb = document.createElement('button'); pb.className = 'btn ghost sm'; pb.textContent = '合意した書類';
     pb.onclick = async () => { pb.disabled = true; try { openB64Pdf((await api('ivRecordPdf', { id: x.id })).base64); } catch (e) { alert(e.message); } pb.disabled = false; };
     acts.appendChild(pb);
-    if (x.hasId) {
-      if (role === 'full') {
-        const ib = document.createElement('button'); ib.className = 'btn ghost sm'; ib.textContent = '本人確認書類';
-        ib.onclick = async () => { ib.disabled = true; try { showImages((await api('ivIdImages', { id: x.id })).images); } catch (e) { alert(e.message); } ib.disabled = false; };
-        acts.appendChild(ib);
-      } else {
-        const l = document.createElement('span'); l.className = 'lock'; l.style.padding = '4px 8px';
-        l.textContent = '🔒 本人確認書類は管理者パスワードでのみ表示'; acts.appendChild(l);
-      }
-    }
     ag.appendChild(d);
   });
   showTab('detail');
@@ -423,13 +446,20 @@ function openForm(r) {
   $('eName').value = r ? r.name : ''; $('eKana').value = r ? r.kana : '';
   $('eBirth').value = r ? r.birthdate : ''; $('eAttr').value = r ? r.attribute : ''; $('eGrade').value = r ? r.grade : '';
   $('ePhone').value = r ? r.phone : ''; $('eEmail').value = r ? r.email : '';
-  $('eDays').value = r ? r.shiftDays : ''; $('eTb').value = r ? r.shiftTimeBand : '';
+  $('eDays').value = r ? r.shiftDays : '';
+  const band = r ? parseBand(r.shiftTimeBand) : null;
+  $('eFrom').value = band ? band.from : ''; $('eTo').value = band ? band.to : '';
   const wd = r ? String(r.shiftWeekdays).split(',') : [];
   $('eWd').querySelectorAll('input').forEach(c => c.checked = wd.includes(c.value));
   $('eNotes').value = r ? r.notes : ''; $('eHire').value = r ? r.hireDate : '';
-  // 質問：現在の質問項目 ＋ この記録にだけある過去の質問
-  const saved = r ? r.qa : [];
-  const qs = [...questions, ...saved.map(x => x.q).filter(q => !questions.includes(q))];
+  buildQa(r ? r.qa : []);
+  updAttr(); updAge();
+  showTab('form');
+}
+// 質問：選んだ店舗の質問項目 ＋ 回答済みでその店舗の項目にない質問
+function buildQa(saved) {
+  const base = questionsFor($('eStore').value);
+  const qs = [...base, ...saved.filter(x => x.a && !base.includes(x.q)).map(x => x.q)];
   $('eQa').innerHTML = '';
   qs.forEach(q => {
     const d = document.createElement('div'); d.className = 'qa';
@@ -439,9 +469,9 @@ function openForm(r) {
     d.dataset.q = q;
     $('eQa').appendChild(d);
   });
-  updAttr(); updAge();
-  showTab('form');
 }
+function currentQa() { return [...$('eQa').children].map(d => ({ q: d.dataset.q, a: d.querySelector('textarea').value.trim() })); }
+$('eStore').addEventListener('change', () => buildQa(currentQa()));
 function updAttr() { $('eGrade').classList.toggle('hidden', !STUDENTS.includes($('eAttr').value)); }
 function updAge() { const a = age($('eBirth').value); $('ageLabel').textContent = a !== '' ? `（${a}歳）` : ''; }
 $('eAttr').onchange = updAttr; $('eBirth').oninput = updAge; $('eBirth').onchange = updAge;
@@ -453,13 +483,16 @@ $('bSave').onclick = async () => {
     status: $('eStatus').value, name: $('eName').value.trim(), kana: $('eKana').value.trim(), birthdate: $('eBirth').value,
     attribute: $('eAttr').value, grade: STUDENTS.includes($('eAttr').value) ? $('eGrade').value : '',
     phone: $('ePhone').value.trim(), email: $('eEmail').value.trim(),
-    shiftDays: $('eDays').value, shiftTimeBand: $('eTb').value,
+    shiftDays: $('eDays').value,
+    shiftTimeBand: $('eFrom').value && $('eTo').value ? makeBand($('eFrom').value, $('eTo').value) : '',
     shiftWeekdays: [...$('eWd').querySelectorAll('input:checked')].map(c => c.value).join(','),
-    qa: [...$('eQa').children].map(d => ({ q: d.dataset.q, a: d.querySelector('textarea').value.trim() })),
+    qa: currentQa(),
     notes: $('eNotes').value, hireDate: $('eHire').value
   };
   if (!record.store) return $('eForm').textContent = '店舗を選んでください';
   if (!record.name) return $('eForm').textContent = '氏名を入力してください';
+  if (($('eFrom').value || $('eTo').value) && !(+$('eFrom').value < +$('eTo').value && $('eFrom').value && $('eTo').value))
+    return $('eForm').textContent = 'シフトの時間帯は、開始と終了の両方を選び、終了を開始より後にしてください';
   $('bSave').disabled = true; $('bSave').textContent = '保存中…';
   try {
     sessionStorage.setItem('ivStore', record.store);
@@ -473,7 +506,13 @@ $('bSave').onclick = async () => {
 /* ===== 質問項目 ===== */
 let qDraft = [];
 function renderQuestions(fromDraft) {
-  if (!fromDraft) qDraft = [...questions];
+  const st = $('qStore').value;
+  if (!fromDraft) qDraft = [...(st ? questionsFor(st) : qData.common)];
+  const own = st && qData.custom.includes(st);
+  $('qInfo').textContent = !st ? '店舗ごとの設定がない店舗では、この質問が使われます。'
+    : own ? `「${st}」専用の質問を使っています。` : `「${st}」は今、共通の質問を使っています。編集して保存すると、この店舗専用の質問になります。`;
+  $('bResetQ').classList.toggle('hidden', !!st && !own);
+  $('bResetQ').textContent = st ? '共通の質問に戻す' : '初期の質問に戻す';
   $('eQ').textContent = '';
   $('qList').innerHTML = '';
   qDraft.forEach((q, i) => {
@@ -487,9 +526,20 @@ function renderQuestions(fromDraft) {
   });
 }
 $('bAddQ').onclick = () => { qDraft.push(''); renderQuestions(true); $('qList').lastChild.querySelector('input').focus(); };
+$('qStore').onchange = () => renderQuestions();
 $('bSaveQ').onclick = async () => {
-  try { questions = (await api('ivSaveQuestions', { questions: qDraft })).questions; renderQuestions(); $('eQ').style.color = 'var(--ok)'; $('eQ').textContent = '保存しました'; }
-  catch (e) { $('eQ').style.color = ''; $('eQ').textContent = e.message; }
+  try {
+    qData = await api('ivSaveQuestions', { store: $('qStore').value, questions: qDraft });
+    renderQuestions(); $('eQ').style.color = 'var(--ok)'; $('eQ').textContent = '保存しました';
+  } catch (e) { $('eQ').style.color = ''; $('eQ').textContent = e.message; }
+};
+$('bResetQ').onclick = async () => {
+  const st = $('qStore').value;
+  if (!confirm(st ? `「${st}」の質問を共通の質問に戻しますか？` : '共通の質問を初期の内容に戻しますか？')) return;
+  try {
+    qData = await api('ivSaveQuestions', { store: st, reset: true });
+    renderQuestions(); $('eQ').style.color = 'var(--ok)'; $('eQ').textContent = '戻しました';
+  } catch (e) { $('eQ').style.color = ''; $('eQ').textContent = e.message; }
 };
 
 if (password) login();
