@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>面接・従業員管理</title>
+<style>
+  :root { --main:#3f5a4a; --bg:#f3f5f2; --line:#d5ddd6; --ok:#2e7d4f; --ng:#c0392b; --warn:#9a6700; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif; background:var(--bg); color:#333; line-height:1.6; }
+  header { background:var(--main); color:#fff; padding:12px 16px; display:flex; justify-content:space-between; align-items:center; gap:8px; position:sticky; top:0; z-index:5; }
+  header h1 { margin:0; font-size:16px; }
+  header .r { display:flex; gap:6px; align-items:center; }
+  header .role { font-size:11px; background:rgba(255,255,255,.2); padding:2px 8px; border-radius:10px; }
+  header button { background:transparent; border:1px solid #fff; color:#fff; padding:4px 10px; border-radius:6px; font-size:12px; }
+  main { max-width:860px; margin:0 auto; padding:16px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:14px; }
+  h2 { font-size:16px; margin:0 0 12px; }
+  h3 { font-size:14px; margin:18px 0 6px; padding-top:12px; border-top:1px dashed var(--line); color:var(--main); }
+  label.f { display:block; font-size:13px; font-weight:bold; margin:12px 0 4px; color:#444; }
+  label.f small { font-weight:normal; color:#888; }
+  input[type=text], input[type=email], input[type=tel], input[type=date], input[type=password], input[type=search], select, textarea {
+    width:100%; padding:10px; font-size:16px; border:1px solid var(--line); border-radius:8px; background:#fff; font-family:inherit; }
+  textarea { min-height:64px; resize:vertical; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:0 10px; }
+  @media (max-width:520px) { .grid2 { grid-template-columns:1fr; } }
+  .btn { padding:10px 16px; font-size:15px; border:none; border-radius:8px; background:var(--main); color:#fff; cursor:pointer; text-decoration:none; display:inline-block; }
+  .btn:disabled { background:#bbb; }
+  .btn.sm { padding:6px 10px; font-size:13px; }
+  .btn.ghost { background:#fff; color:var(--main); border:1px solid var(--main); }
+  .btn.del { background:#fff; color:var(--ng); border:1px solid var(--ng); }
+  .btn.line { background:#06c755; }
+  .btn.wide { width:100%; padding:14px; font-weight:bold; }
+  .acts { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+  .err { color:var(--ng); font-size:14px; margin-top:8px; }
+  .meta { font-size:12px; color:#777; }
+  .tabs { display:flex; gap:6px; margin-bottom:14px; }
+  .tabs button { flex:1; padding:10px; border:1px solid var(--line); background:#fff; border-radius:8px; font-size:14px; }
+  .tabs button.on { background:var(--main); color:#fff; border-color:var(--main); }
+  .filters { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px; }
+  .filters input { grid-column:1/-1; }
+  .item { background:#fff; border:1px solid var(--line); border-radius:10px; padding:12px; margin-bottom:10px; cursor:pointer; }
+  .item .top { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .item .name { font-weight:bold; font-size:15px; }
+  .badge { font-size:11px; padding:2px 8px; border-radius:10px; white-space:nowrap; display:inline-block; }
+  .st-面接済 { background:#e7eefc; color:#2b4c9a; } .st-保留 { background:#fff4d6; color:var(--warn); }
+  .st-採用 { background:#e2f3e7; color:var(--ok); } .st-不採用 { background:#eee; color:#777; }
+  .st-契約済 { background:#d9efe0; color:#1f6b3d; } .st-在籍中 { background:var(--main); color:#fff; } .st-退職 { background:#f1e3e3; color:#8a3b3b; }
+  .tag { font-size:11px; padding:2px 7px; border-radius:10px; background:#eef1ee; color:#555; margin-right:4px; display:inline-block; margin-top:4px; }
+  .tag.ok { background:#e2f3e7; color:var(--ok); } .tag.ng { background:#fde8e6; color:var(--ng); }
+  .wd { display:flex; flex-wrap:wrap; gap:6px; }
+  .wd label { display:flex; align-items:center; gap:4px; border:1px solid var(--line); border-radius:8px; padding:6px 10px; font-size:14px; cursor:pointer; }
+  .wd input { width:18px; height:18px; }
+  .qa { margin-top:10px; }
+  .qa .q { font-size:13px; font-weight:bold; margin-bottom:4px; }
+  table.info { width:100%; border-collapse:collapse; font-size:14px; }
+  table.info th { text-align:left; width:30%; color:#777; font-weight:normal; padding:6px 0; vertical-align:top; }
+  table.info td { padding:6px 0; word-break:break-all; white-space:pre-wrap; }
+  .qaView { border-left:3px solid var(--line); padding:4px 10px; margin:8px 0; font-size:14px; }
+  .qaView b { display:block; font-size:12px; color:#666; }
+  .linkbox { background:#eef3ef; border-radius:8px; padding:10px; font-size:13px; word-break:break-all; margin-top:8px; }
+  .qrow { display:flex; gap:6px; margin-bottom:6px; }
+  .qrow input { flex:1; font-size:14px; }
+  .qrow button { padding:6px 9px; }
+  .notice { background:#fff6dd; color:#7a5600; border-radius:8px; padding:10px; font-size:13px; margin-bottom:12px; }
+  .lock { background:#f4f4f4; color:#777; border-radius:8px; padding:10px; font-size:13px; }
+  .hidden { display:none !important; }
+  #imgModal { position:fixed; inset:0; background:rgba(0,0,0,.85); z-index:20; overflow:auto; padding:16px; }
+  #imgModal img { display:block; max-width:100%; margin:0 auto 12px; border-radius:6px; background:#fff; }
+  #imgModal .cap { color:#fff; font-size:13px; text-align:center; margin-bottom:4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>面接・従業員管理</h1>
+  <div class="r"><span class="role hidden" id="roleLabel"></span><button id="bLogout" class="hidden">ログアウト</button></div>
+</header>
+<main>
+  <section id="login" class="card">
+    <h2>ログイン</h2>
+    <input type="password" id="pw" placeholder="パスワード">
+    <div style="margin-top:10px"><button class="btn" id="bLogin">ログイン</button></div>
+    <div class="err" id="eLogin"></div>
+  </section>
+
+  <div id="app" class="hidden">
+    <div class="tabs">
+      <button data-tab="list" class="on">一覧</button>
+      <button data-tab="form">新規面接</button>
+      <button data-tab="questions">質問項目</button>
+    </div>
+
+    <!-- 一覧 -->
+    <section id="tab-list">
+      <div class="filters">
+        <select id="fStore"></select>
+        <select id="fStatus"></select>
+        <input type="search" id="fQ" placeholder="名前・ふりがなで検索">
+      </div>
+      <div class="acts" style="margin:0 0 10px"><button class="btn ghost sm" id="bReload">更新</button><span class="meta" id="count" style="align-self:center"></span></div>
+      <div id="list"></div>
+    </section>
+
+    <!-- 詳細 -->
+    <section id="tab-detail" class="hidden"></section>
+
+    <!-- 入力フォーム -->
+    <section id="tab-form" class="hidden">
+      <div class="card">
+        <h2 id="formTitle">新規面接</h2>
+        <div class="grid2">
+          <div><label class="f">店舗</label><select id="eStore"></select></div>
+          <div><label class="f">面接日</label><input type="date" id="eInterviewDate"></div>
+          <div><label class="f">面接担当</label><input type="text" id="eInterviewer"></div>
+          <div><label class="f">ステータス</label><select id="eStatus"></select></div>
+        </div>
+
+        <h3>基本情報</h3>
+        <div class="grid2">
+          <div><label class="f">氏名</label><input type="text" id="eName" placeholder="山田 花子"></div>
+          <div><label class="f">ふりがな</label><input type="text" id="eKana" placeholder="やまだ はなこ"></div>
+          <div><label class="f">生年月日 <small id="ageLabel"></small></label><input type="date" id="eBirth"></div>
+          <div><label class="f">属性</label>
+            <select id="eAttr">
+              <option value="">選択してください</option>
+              <option>高校生</option><option>専門学生</option><option>短大生</option><option>大学生</option><option>大学院生</option>
+              <option>フリーター</option><option>主婦・主夫</option><option>会社員（掛け持ち）</option><option>その他</option>
+            </select>
+            <select id="eGrade" class="hidden" style="margin-top:6px">
+              <option value="">学年</option><option value="1">1年生</option><option value="2">2年生</option><option value="3">3年生</option>
+              <option value="4">4年生</option><option value="5">5年生</option><option value="6">6年生</option>
+            </select>
+          </div>
+          <div><label class="f">電話番号</label><input type="tel" id="ePhone" placeholder="090-1234-5678"></div>
+          <div><label class="f">メール</label><input type="email" id="eEmail" placeholder="example@gmail.com"></div>
+        </div>
+
+        <h3>シフト希望</h3>
+        <div class="grid2">
+          <div><label class="f">週の日数</label>
+            <select id="eDays"><option value="">選択してください</option>
+              <option value="1">週1日</option><option value="2">週2日</option><option value="3">週3日</option><option value="4">週4日</option>
+              <option value="5">週5日</option><option value="6">週6日</option><option value="7">週7日</option></select></div>
+          <div><label class="f">時間帯</label>
+            <select id="eTb"><option value="">選択してください</option><option>昼のみ</option><option>夜のみ</option><option>昼・夜どちらも</option><option>相談</option></select></div>
+        </div>
+        <label class="f">曜日 <small>（複数選べます）</small></label>
+        <div class="wd" id="eWd"></div>
+
+        <h3>面接での質問と回答</h3>
+        <div id="eQa"></div>
+
+        <h3>その他</h3>
+        <label class="f">特記事項</label>
+        <textarea id="eNotes" placeholder="印象、配慮が必要なこと、引き継ぎ事項など"></textarea>
+        <label class="f">入社日</label>
+        <input type="date" id="eHire">
+
+        <div style="margin-top:16px"><button class="btn wide" id="bSave">保存する</button></div>
+        <div class="err" id="eForm"></div>
+        <div class="acts"><button class="btn ghost sm" id="bCancel">キャンセル</button></div>
+      </div>
+    </section>
+
+    <!-- 質問項目 -->
+    <section id="tab-questions" class="hidden">
+      <div class="card">
+        <h2>面接の質問項目</h2>
+        <div class="notice">
+          公正な採用のため、<b>本籍・出生地、家族の職業や収入、住宅の状況、宗教、支持政党、思想・信条、尊敬する人物、購読新聞</b>など、仕事に関係のないことは質問しないようにしましょう（厚生労働省「公正な採用選考の基本」）。
+        </div>
+        <div id="qList"></div>
+        <div class="acts">
+          <button class="btn ghost sm" id="bAddQ">＋ 質問を追加</button>
+          <button class="btn sm" id="bSaveQ">保存</button>
+        </div>
+        <div class="err" id="eQ"></div>
+      </div>
+    </section>
+  </div>
+</main>
+<div id="imgModal" class="hidden"></div>
+
+<script>
+/* ===== 設定 ===== */
+const API_URL = 'https://script.google.com/macros/s/AKfycbxgK3HIiAKM7Aj1dnF2fJH6q-mjoCkhPhkoL1oKCzu28R2XyPx817xMI1aLfp_Hrcg4/exec';
+const CONTRACT_PAGE = new URL('index.html', location.href).href;
+const WEEKDAYS = ['月', '火', '水', '木', '金', '土', '日', '祝'];
+const STUDENTS = ['高校生', '専門学生', '短大生', '大学生', '大学院生'];
+
+const $ = id => document.getElementById(id);
+let password = sessionStorage.getItem('ivPw') || '';
+let role = ''; let stores = []; let statuses = []; let questions = []; let list = []; let editingId = null;
+
+async function api(action, data = {}) {
+  const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action, password, ...data }) });
+  const json = await res.json();
+  if (!json.ok) throw new Error(json.error || 'エラー');
+  return json;
+}
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function age(b) {
+  if (!b) return '';
+  const d = new Date(b.replace(/\//g, '-')); if (isNaN(d)) return '';
+  const t = new Date(); let a = t.getFullYear() - d.getFullYear();
+  if (t.getMonth() < d.getMonth() || (t.getMonth() === d.getMonth() && t.getDate() < d.getDate())) a--;
+  return a;
+}
+const SCHOOL = { 高校生: '高校', 専門学生: '専門学校', 短大生: '短大', 大学生: '大学', 大学院生: '大学院' };
+const attrText = r => r.attribute ? (STUDENTS.includes(r.attribute) && r.grade ? SCHOOL[r.attribute] + r.grade + '年生' : r.attribute) : '';
+const shiftText = r => r.shiftDays ? `週${r.shiftDays}日${r.shiftWeekdays ? '（' + String(r.shiftWeekdays).split(',').join('・') + '）' : ''}${r.shiftTimeBand ? ' ' + r.shiftTimeBand : ''}` : '未入力';
+const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+async function copy(text, btn) {
+  try { await navigator.clipboard.writeText(text); const t = btn.textContent; btn.textContent = 'コピーしました'; setTimeout(() => btn.textContent = t, 1500); }
+  catch { prompt('コピーしてください', text); }
+}
+function openB64Pdf(b64) {
+  const bin = atob(b64); const a = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+  window.open(URL.createObjectURL(new Blob([a], { type: 'application/pdf' })), '_blank');
+}
+
+/* ===== ログイン ===== */
+async function login() {
+  $('eLogin').textContent = '';
+  try {
+    role = (await api('ivLogin')).role;
+    sessionStorage.setItem('ivPw', password);
+    $('login').classList.add('hidden'); $('app').classList.remove('hidden');
+    $('bLogout').classList.remove('hidden'); $('roleLabel').classList.remove('hidden');
+    $('roleLabel').textContent = role === 'full' ? '管理者（本人確認書類を表示可）' : 'スタッフ';
+    const [st, q] = await Promise.all([api('ivStores'), api('ivQuestions')]);
+    stores = st.stores; questions = q.questions;
+    initSelects(); await loadList();
+  } catch (e) { $('eLogin').textContent = e.message; sessionStorage.removeItem('ivPw'); }
+}
+$('bLogin').onclick = () => { password = $('pw').value; login(); };
+$('pw').onkeydown = e => { if (e.key === 'Enter') $('bLogin').click(); };
+$('bLogout').onclick = () => { sessionStorage.removeItem('ivPw'); location.reload(); };
+
+function initSelects() {
+  const opts = (arr, first) => (first ? `<option value="">${first}</option>` : '') + arr.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join('');
+  $('fStore').innerHTML = opts(stores, 'すべての店舗');
+  $('eStore').innerHTML = opts(stores, stores.length ? '' : '（契約管理サイトで店舗を登録してください）');
+  if (stores.length) $('eStore').value = sessionStorage.getItem('ivStore') && stores.includes(sessionStorage.getItem('ivStore')) ? sessionStorage.getItem('ivStore') : stores[0];
+  $('eWd').innerHTML = WEEKDAYS.map(d => `<label><input type="checkbox" value="${d}">${d}</label>`).join('');
+}
+
+/* ===== タブ ===== */
+function showTab(t) {
+  ['list', 'detail', 'form', 'questions'].forEach(x => $('tab-' + x).classList.toggle('hidden', x !== t));
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t || (t === 'detail' && b.dataset.tab === 'list')));
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+  if (b.dataset.tab === 'form') openForm(null);
+  else if (b.dataset.tab === 'questions') { renderQuestions(); showTab('questions'); }
+  else { renderList(); showTab('list'); }
+});
+
+/* ===== 一覧 ===== */
+async function loadList() {
+  $('list').innerHTML = '<p class="meta">読み込み中…</p>';
+  try {
+    const r = await api('ivList'); list = r.list; statuses = r.statuses;
+    const cur = $('fStatus').value;
+    $('fStatus').innerHTML = '<option value="">すべてのステータス</option>' + statuses.map(s => `<option>${esc(s)}</option>`).join('');
+    $('fStatus').value = cur;
+    $('eStatus').innerHTML = statuses.map(s => `<option>${esc(s)}</option>`).join('');
+    renderList();
+  } catch (e) { $('list').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+function renderList() {
+  const st = $('fStore').value, ss = $('fStatus').value, q = $('fQ').value.trim();
+  const items = list.filter(r => (!st || r.store === st) && (!ss || r.status === ss) &&
+    (!q || (r.name + r.kana).replace(/\s/g, '').includes(q.replace(/\s/g, ''))));
+  $('count').textContent = items.length + '件';
+  if (!items.length) { $('list').innerHTML = '<p class="meta">該当する記録はありません。</p>'; return; }
+  $('list').innerHTML = '';
+  items.forEach(r => {
+    const a = age(r.birthdate);
+    const el = document.createElement('div'); el.className = 'item';
+    el.innerHTML = `
+      <div class="top"><span class="name">${esc(r.name)}${a !== '' ? ` <span class="meta">${a}歳</span>` : ''}</span>
+        <span class="badge st-${esc(r.status)}">${esc(r.status)}</span></div>
+      <div class="meta">${esc(r.store)}${attrText(r) ? ' / ' + esc(attrText(r)) : ''} / 面接 ${esc(r.interviewDate || '-')}</div>
+      <div>
+        <span class="tag">${esc(shiftText(r))}</span>
+        <span class="tag ${r.agreements.length ? 'ok' : ''}">${r.agreements.length ? '契約合意済' : '契約未'}</span>
+        <span class="tag ${r.bank ? 'ok' : ''}">${r.bank ? '口座登録済' : '口座未'}</span>
+      </div>`;
+    el.onclick = () => showDetail(r.id);
+    $('list').appendChild(el);
+  });
+}
+['fStore', 'fStatus'].forEach(id => $(id).onchange = renderList);
+$('fQ').oninput = renderList;
+$('bReload').onclick = loadList;
+
+/* ===== 詳細 ===== */
+function showDetail(id) {
+  const r = list.find(x => x.id === id); if (!r) return;
+  const a = age(r.birthdate);
+  const box = $('tab-detail');
+  box.innerHTML = `
+    <div class="acts" style="margin:0 0 10px"><button class="btn ghost sm" id="dBack">← 一覧に戻る</button></div>
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+        <h2 style="margin:0">${esc(r.name)} <span class="meta">${esc(r.kana)}</span></h2>
+        <span class="badge st-${esc(r.status)}">${esc(r.status)}</span>
+      </div>
+      <div class="acts">
+        <select id="dStatus" style="width:auto;padding:6px;font-size:14px">${statuses.map(s => `<option ${s === r.status ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
+        <button class="btn sm" id="dStatusSave">ステータスを変更</button>
+        <button class="btn ghost sm" id="dEdit">編集</button>
+      </div>
+      <h3>基本情報</h3>
+      <table class="info">
+        <tr><th>店舗</th><td>${esc(r.store)}</td></tr>
+        <tr><th>生年月日</th><td>${esc(r.birthdate || '-')}${a !== '' ? `（${a}歳）` : ''}</td></tr>
+        <tr><th>属性</th><td>${esc(attrText(r) || '-')}</td></tr>
+        <tr><th>電話</th><td>${r.phone ? `<a href="tel:${esc(r.phone)}">${esc(r.phone)}</a>` : '-'}</td></tr>
+        <tr><th>メール</th><td>${esc(r.email || '-')}</td></tr>
+        <tr><th>面接日 / 担当</th><td>${esc(r.interviewDate || '-')} / ${esc(r.interviewer || '-')}</td></tr>
+        <tr><th>入社日</th><td>${esc(r.hireDate || '-')}</td></tr>
+      </table>
+      <h3>シフト希望</h3>
+      <div>${esc(shiftText(r))}</div>
+      <h3>面接での質問と回答</h3>
+      ${r.qa.filter(x => x.a).length ? r.qa.filter(x => x.a).map(x => `<div class="qaView"><b>${esc(x.q)}</b>${esc(x.a)}</div>`).join('') : '<p class="meta">回答の記録はありません。</p>'}
+      <h3>特記事項</h3>
+      <div style="white-space:pre-wrap;font-size:14px">${esc(r.notes || '-')}</div>
+    </div>
+
+    <div class="card">
+      <h2>契約の手続き</h2>
+      <p class="meta">リンクを本人に送ると、店舗と氏名が入った状態で契約サイトが開きます。シフト希望もこの記録の内容で確認・同意してもらえます。</p>
+      <div class="acts"><button class="btn sm" id="dIssue">契約リンクを発行</button></div>
+      <div id="dLink"></div>
+      <h3>合意の記録</h3>
+      <div id="dAgreements"></div>
+      <h3>給与振込口座</h3>
+      ${r.bank ? `<table class="info">
+        <tr><th>銀行</th><td>${esc(r.bank.bankName)} ${esc(r.bank.branch)}</td></tr>
+        <tr><th>口座</th><td>${esc(r.bank.accountType)} ${esc(r.bank.accountNumber)}（${esc(r.bank.holderKana)}）</td></tr>
+        <tr><th>手数料</th><td>${esc(r.bank.fee)}</td></tr>
+        <tr><th>登録日時</th><td>${esc(r.bank.registeredAt)}</td></tr></table>
+        ${role === 'full' ? '' : '<p class="meta">口座番号は下3桁のみ表示しています。</p>'}` : '<p class="meta">まだ登録されていません。</p>'}
+    </div>
+
+    <div class="acts"><button class="btn del sm" id="dDelete">この記録を削除</button></div>`;
+  $('dBack').onclick = () => { renderList(); showTab('list'); };
+  $('dEdit').onclick = () => openForm(r);
+  $('dStatusSave').onclick = async e => {
+    e.target.disabled = true;
+    try { await api('ivSave', { record: { ...r, status: $('dStatus').value } }); await loadList(); showDetail(r.id); }
+    catch (err) { alert(err.message); e.target.disabled = false; }
+  };
+  $('dIssue').onclick = async e => {
+    e.target.disabled = true;
+    try {
+      const { token } = await api('ivIssueLink', { id: r.id });
+      const url = CONTRACT_PAGE + '?i=' + token;
+      const msg = `${r.name}さん\n${r.store}です。雇用契約書兼労働条件通知書の確認と、シフト希望の確認をお願いします。\n下のリンクから手続きしてください。\n${url}`;
+      $('dLink').innerHTML = `<div class="linkbox">${esc(url)}</div>
+        <div class="acts"><button class="btn sm" id="dCopy">コピー</button>
+        <a class="btn sm line" target="_blank" href="https://line.me/R/msg/text/?${encodeURIComponent(msg)}">LINEで送る</a></div>`;
+      $('dCopy').onclick = ev => copy(url, ev.target);
+    } catch (err) { alert(err.message); }
+    e.target.disabled = false;
+  };
+  $('dDelete').onclick = async () => {
+    if (!confirm(r.name + ' さんの記録を削除しますか？')) return;
+    try { await api('ivDelete', { id: r.id }); await loadList(); showTab('list'); } catch (e) { alert(e.message); }
+  };
+  const ag = $('dAgreements');
+  if (!r.agreements.length) ag.innerHTML = '<p class="meta">まだ合意の記録はありません。</p>';
+  r.agreements.forEach(x => {
+    const d = document.createElement('div'); d.style.cssText = 'border-bottom:1px solid var(--line);padding:8px 0';
+    d.innerHTML = `<div style="font-size:14px"><b>${esc(x.agreedAt)}</b> 合意</div>
+      <div class="meta">文書ID: ${esc(x.hash)} / シフト希望: ${x.shiftDays ? '週' + esc(x.shiftDays) + '日（' + esc(String(x.shiftWeekdays).split(',').join('・')) + '）' + esc(x.shiftTimeBand) : '-'}<br>本人確認: ${esc(x.idType || '-')}</div>
+      <div class="acts"></div>`;
+    const acts = d.querySelector('.acts');
+    const pb = document.createElement('button'); pb.className = 'btn ghost sm'; pb.textContent = '合意した書類';
+    pb.onclick = async () => { pb.disabled = true; try { openB64Pdf((await api('ivRecordPdf', { id: x.id })).base64); } catch (e) { alert(e.message); } pb.disabled = false; };
+    acts.appendChild(pb);
+    if (x.hasId) {
+      if (role === 'full') {
+        const ib = document.createElement('button'); ib.className = 'btn ghost sm'; ib.textContent = '本人確認書類';
+        ib.onclick = async () => { ib.disabled = true; try { showImages((await api('ivIdImages', { id: x.id })).images); } catch (e) { alert(e.message); } ib.disabled = false; };
+        acts.appendChild(ib);
+      } else {
+        const l = document.createElement('span'); l.className = 'lock'; l.style.padding = '4px 8px';
+        l.textContent = '🔒 本人確認書類は管理者パスワードでのみ表示'; acts.appendChild(l);
+      }
+    }
+    ag.appendChild(d);
+  });
+  showTab('detail');
+}
+function showImages(images) {
+  const m = $('imgModal');
+  m.innerHTML = '<div class="acts" style="justify-content:center;margin-bottom:12px"><button class="btn sm" id="closeImg">閉じる</button></div>';
+  images.forEach(img => {
+    const cap = document.createElement('div'); cap.className = 'cap'; cap.textContent = img.name;
+    const el = document.createElement('img'); el.src = 'data:image/jpeg;base64,' + img.base64;
+    m.appendChild(cap); m.appendChild(el);
+  });
+  m.classList.remove('hidden');
+  $('closeImg').onclick = () => { m.classList.add('hidden'); m.innerHTML = ''; };
+}
+
+/* ===== 入力フォーム ===== */
+function openForm(r) {
+  editingId = r ? r.id : null;
+  $('formTitle').textContent = r ? r.name + ' さんの記録を編集' : '新規面接';
+  $('eForm').textContent = '';
+  if (r) $('eStore').value = r.store;
+  $('eInterviewDate').value = r ? r.interviewDate : today();
+  $('eInterviewer').value = r ? r.interviewer : (sessionStorage.getItem('ivInterviewer') || '');
+  $('eStatus').value = r ? r.status : '面接済';
+  $('eName').value = r ? r.name : ''; $('eKana').value = r ? r.kana : '';
+  $('eBirth').value = r ? r.birthdate : ''; $('eAttr').value = r ? r.attribute : ''; $('eGrade').value = r ? r.grade : '';
+  $('ePhone').value = r ? r.phone : ''; $('eEmail').value = r ? r.email : '';
+  $('eDays').value = r ? r.shiftDays : ''; $('eTb').value = r ? r.shiftTimeBand : '';
+  const wd = r ? String(r.shiftWeekdays).split(',') : [];
+  $('eWd').querySelectorAll('input').forEach(c => c.checked = wd.includes(c.value));
+  $('eNotes').value = r ? r.notes : ''; $('eHire').value = r ? r.hireDate : '';
+  // 質問：現在の質問項目 ＋ この記録にだけある過去の質問
+  const saved = r ? r.qa : [];
+  const qs = [...questions, ...saved.map(x => x.q).filter(q => !questions.includes(q))];
+  $('eQa').innerHTML = '';
+  qs.forEach(q => {
+    const d = document.createElement('div'); d.className = 'qa';
+    d.innerHTML = `<div class="q"></div><textarea rows="2"></textarea>`;
+    d.querySelector('.q').textContent = q;
+    d.querySelector('textarea').value = (saved.find(x => x.q === q) || {}).a || '';
+    d.dataset.q = q;
+    $('eQa').appendChild(d);
+  });
+  updAttr(); updAge();
+  showTab('form');
+}
+function updAttr() { $('eGrade').classList.toggle('hidden', !STUDENTS.includes($('eAttr').value)); }
+function updAge() { const a = age($('eBirth').value); $('ageLabel').textContent = a !== '' ? `（${a}歳）` : ''; }
+$('eAttr').onchange = updAttr; $('eBirth').oninput = updAge; $('eBirth').onchange = updAge;
+$('bCancel').onclick = () => { if (editingId) showDetail(editingId); else { renderList(); showTab('list'); } };
+$('bSave').onclick = async () => {
+  $('eForm').textContent = '';
+  const record = {
+    id: editingId || '', store: $('eStore').value, interviewDate: $('eInterviewDate').value, interviewer: $('eInterviewer').value.trim(),
+    status: $('eStatus').value, name: $('eName').value.trim(), kana: $('eKana').value.trim(), birthdate: $('eBirth').value,
+    attribute: $('eAttr').value, grade: STUDENTS.includes($('eAttr').value) ? $('eGrade').value : '',
+    phone: $('ePhone').value.trim(), email: $('eEmail').value.trim(),
+    shiftDays: $('eDays').value, shiftTimeBand: $('eTb').value,
+    shiftWeekdays: [...$('eWd').querySelectorAll('input:checked')].map(c => c.value).join(','),
+    qa: [...$('eQa').children].map(d => ({ q: d.dataset.q, a: d.querySelector('textarea').value.trim() })),
+    notes: $('eNotes').value, hireDate: $('eHire').value
+  };
+  if (!record.store) return $('eForm').textContent = '店舗を選んでください';
+  if (!record.name) return $('eForm').textContent = '氏名を入力してください';
+  $('bSave').disabled = true; $('bSave').textContent = '保存中…';
+  try {
+    sessionStorage.setItem('ivStore', record.store);
+    if (record.interviewer) sessionStorage.setItem('ivInterviewer', record.interviewer);
+    const r = await api('ivSave', { record });
+    await loadList(); showDetail(r.id);
+  } catch (e) { $('eForm').textContent = e.message; }
+  $('bSave').disabled = false; $('bSave').textContent = '保存する';
+};
+
+/* ===== 質問項目 ===== */
+let qDraft = [];
+function renderQuestions(fromDraft) {
+  if (!fromDraft) qDraft = [...questions];
+  $('eQ').textContent = '';
+  $('qList').innerHTML = '';
+  qDraft.forEach((q, i) => {
+    const row = document.createElement('div'); row.className = 'qrow';
+    row.innerHTML = `<input type="text"><button class="btn ghost sm" data-u>↑</button><button class="btn ghost sm" data-d>↓</button><button class="btn del sm" data-x>×</button>`;
+    const inp = row.querySelector('input'); inp.value = q; inp.oninput = () => qDraft[i] = inp.value;
+    row.querySelector('[data-u]').onclick = () => { if (i > 0) { [qDraft[i - 1], qDraft[i]] = [qDraft[i], qDraft[i - 1]]; renderQuestions(true); } };
+    row.querySelector('[data-d]').onclick = () => { if (i < qDraft.length - 1) { [qDraft[i + 1], qDraft[i]] = [qDraft[i], qDraft[i + 1]]; renderQuestions(true); } };
+    row.querySelector('[data-x]').onclick = () => { qDraft.splice(i, 1); renderQuestions(true); };
+    $('qList').appendChild(row);
+  });
+}
+$('bAddQ').onclick = () => { qDraft.push(''); renderQuestions(true); $('qList').lastChild.querySelector('input').focus(); };
+$('bSaveQ').onclick = async () => {
+  try { questions = (await api('ivSaveQuestions', { questions: qDraft })).questions; renderQuestions(); $('eQ').style.color = 'var(--ok)'; $('eQ').textContent = '保存しました'; }
+  catch (e) { $('eQ').style.color = ''; $('eQ').textContent = e.message; }
+};
+
+if (password) login();
+</script>
+</body>
+</html>
