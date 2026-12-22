@@ -132,8 +132,6 @@
               <option value="4">4年生</option><option value="5">5年生</option><option value="6">6年生</option>
             </select>
           </div>
-          <div><label class="f">電話番号</label><input type="tel" id="ePhone" placeholder="090-1234-5678"></div>
-          <div><label class="f">メール</label><input type="email" id="eEmail" placeholder="example@gmail.com"></div>
         </div>
 
         <h3>シフト希望</h3>
@@ -142,11 +140,12 @@
             <select id="eDays"><option value="">選択してください</option>
               <option value="1">週1日</option><option value="2">週2日</option><option value="3">週3日</option><option value="4">週4日</option>
               <option value="5">週5日</option><option value="6">週6日</option><option value="7">週7日</option></select></div>
-          <div><label class="f">時間帯 <small>（1時間単位）</small></label>
-            <div style="display:flex;gap:6px;align-items:center"><select id="eFrom"></select><span>〜</span><select id="eTo"></select></div></div>
+
         </div>
         <label class="f">曜日 <small>（複数選べます）</small></label>
         <div class="wd" id="eWd"></div>
+        <label class="f">時間帯 <small>（1時間単位・平日と土日祝で分けて）</small></label>
+        <div id="eBands"></div>
 
         <h3>面接での質問と回答</h3>
         <div id="eQa"></div>
@@ -154,8 +153,6 @@
         <h3>その他</h3>
         <label class="f">特記事項</label>
         <textarea id="eNotes" placeholder="印象、配慮が必要なこと、引き継ぎ事項など"></textarea>
-        <label class="f">入社日</label>
-        <input type="date" id="eHire">
 
         <div style="margin-top:16px"><button class="btn wide" id="bSave">保存する</button></div>
         <div class="err" id="eForm"></div>
@@ -196,8 +193,46 @@ const STUDENTS = ['高校生', '専門学生', '短大生', '大学生', '大学
 const HOUR_MIN = 6, HOUR_MAX = 26;  // 6:00〜翌2:00
 const hourLabel = h => h >= 24 ? `翌${h - 24}:00` : `${h}:00`;
 const parseBand = tb => { const m = /^(\d{1,2}):00-(\d{1,2}):00$/.exec(tb || ''); return m ? { from: +m[1], to: +m[2] } : null; };
-const bandText = tb => { const b = parseBand(tb); return b ? hourLabel(b.from) + '〜' + hourLabel(b.to) : (tb || ''); };
 const makeBand = (f, t) => `${String(f).padStart(2, '0')}:00-${String(t).padStart(2, '0')}:00`;
+// 平日・土日祝で分けた時間帯：「平日=17:00-22:00;土日祝=10:00-22:00」
+const parseBands = tb => {
+  const o = { wd: null, we: null }; if (!tb) return o;
+  const single = parseBand(tb); if (single) { o.wd = single; o.we = single; return o; }  // 旧形式
+  String(tb).split(';').forEach(p => { const [k, v] = p.split('='); if (k === '平日') o.wd = parseBand(v); if (k === '土日祝') o.we = parseBand(v); });
+  return o;
+};
+const makeBands = (wd, we) => [wd ? '平日=' + makeBand(wd.from, wd.to) : '', we ? '土日祝=' + makeBand(we.from, we.to) : ''].filter(Boolean).join(';');
+const bandText = tb => {
+  if (!tb) return ''; const o = parseBands(tb); if (!o.wd && !o.we) return tb;
+  return [o.wd ? '平日 ' + hourLabel(o.wd.from) + '〜' + hourLabel(o.wd.to) : '', o.we ? '土日祝 ' + hourLabel(o.we.from) + '〜' + hourLabel(o.we.to) : ''].filter(Boolean).join(' / ');
+};
+const needBands = weekdays => { const w = String(weekdays || '').split(',').filter(Boolean); return { wd: w.some(x => ['月', '火', '水', '木', '金'].includes(x)), we: w.some(x => ['土', '日', '祝'].includes(x)) }; };
+const BAND_LABEL = { wd: '平日（月〜金）', we: '土日祝' };
+// 平日・土日祝の時間帯の入力欄
+function buildBandInputs(box) {
+  box.innerHTML = ['wd', 'we'].map(k => `<div data-g="${k}" class="hidden" style="margin-top:6px">
+    <div style="font-size:13px;color:#555;margin-bottom:2px">${BAND_LABEL[k]}</div>
+    <div style="display:flex;gap:6px;align-items:center"><select data-f></select><span>〜</span><select data-t></select></div></div>`).join('') +
+    '<div data-empty style="font-size:13px;color:#888;margin-top:4px">先に曜日を選んでください</div>';
+  box.querySelectorAll('[data-g]').forEach(g => fillHours(g.querySelector('[data-f]'), g.querySelector('[data-t]')));
+  const g = k => box.querySelector(`[data-g="${k}"]`);
+  return {
+    set(tb) { const o = parseBands(tb); ['wd', 'we'].forEach(k => { g(k).querySelector('[data-f]').value = o[k] ? o[k].from : ''; g(k).querySelector('[data-t]').value = o[k] ? o[k].to : ''; }); },
+    show(weekdays) { const n = needBands(weekdays); g('wd').classList.toggle('hidden', !n.wd); g('we').classList.toggle('hidden', !n.we); box.querySelector('[data-empty]').classList.toggle('hidden', n.wd || n.we); },
+    get(weekdays, optional) {
+      const n = needBands(weekdays); const r = {};
+      for (const k of ['wd', 'we']) {
+        if (!n[k]) continue;
+        const f = g(k).querySelector('[data-f]').value, t = g(k).querySelector('[data-t]').value;
+        if (!f && !t && optional) continue;
+        if (!f || !t) return { value: '', error: BAND_LABEL[k] + 'の時間帯（開始・終了）を選んでください' };
+        if (+f >= +t) return { value: '', error: BAND_LABEL[k] + 'の時間帯は、終了を開始より後にしてください' };
+        r[k] = { from: +f, to: +t };
+      }
+      return { value: makeBands(r.wd, r.we), error: '' };
+    }
+  };
+}
 function fillHours(fromSel, toSel) {
   fromSel.innerHTML = '<option value="">開始</option>' + Array.from({ length: HOUR_MAX - HOUR_MIN }, (_, i) => HOUR_MIN + i).map(h => `<option value="${h}">${hourLabel(h)}</option>`).join('');
   toSel.innerHTML = '<option value="">終了</option>' + Array.from({ length: HOUR_MAX - HOUR_MIN }, (_, i) => HOUR_MIN + 1 + i).map(h => `<option value="${h}">${hourLabel(h)}</option>`).join('');
@@ -273,8 +308,9 @@ function initSelects() {
   $('eStore').innerHTML = opts(stores, stores.length ? '' : '（契約管理サイトで店舗を登録してください）');
   if (stores.length) $('eStore').value = sessionStorage.getItem('ivStore') && stores.includes(sessionStorage.getItem('ivStore')) ? sessionStorage.getItem('ivStore') : stores[0];
   $('qStore').innerHTML = '<option value="">共通（店舗ごとの設定がない店舗で使う）</option>' + opts(stores);
-  fillHours($('eFrom'), $('eTo'));
   $('eWd').innerHTML = WEEKDAYS.map(d => `<label><input type="checkbox" value="${d}">${d}</label>`).join('');
+  eBands = buildBandInputs($('eBands'));
+  $('eWd').addEventListener('change', () => eBands.show(eWeekdays()));
 }
 
 /* ===== タブ ===== */
@@ -351,10 +387,7 @@ function showDetail(id) {
         <tr><th>店舗</th><td>${esc(r.store)}</td></tr>
         <tr><th>生年月日</th><td>${esc(r.birthdate || '-')}${a !== '' ? `（${a}歳）` : ''}</td></tr>
         <tr><th>属性</th><td>${esc(attrText(r) || '-')}</td></tr>
-        <tr><th>電話</th><td>${r.phone ? `<a href="tel:${esc(r.phone)}">${esc(r.phone)}</a>` : '-'}</td></tr>
-        <tr><th>メール</th><td>${esc(r.email || '-')}</td></tr>
         <tr><th>面接日 / 担当</th><td>${esc(r.interviewDate || '-')} / ${esc(r.interviewer || '-')}</td></tr>
-        <tr><th>入社日</th><td>${esc(r.hireDate || '-')}</td></tr>
       </table>
       <h3>シフト希望</h3>
       <div>${esc(shiftText(r))}</div>
@@ -445,13 +478,12 @@ function openForm(r) {
   $('eStatus').value = r ? r.status : '面接済';
   $('eName').value = r ? r.name : ''; $('eKana').value = r ? r.kana : '';
   $('eBirth').value = r ? r.birthdate : ''; $('eAttr').value = r ? r.attribute : ''; $('eGrade').value = r ? r.grade : '';
-  $('ePhone').value = r ? r.phone : ''; $('eEmail').value = r ? r.email : '';
   $('eDays').value = r ? r.shiftDays : '';
-  const band = r ? parseBand(r.shiftTimeBand) : null;
-  $('eFrom').value = band ? band.from : ''; $('eTo').value = band ? band.to : '';
+
   const wd = r ? String(r.shiftWeekdays).split(',') : [];
   $('eWd').querySelectorAll('input').forEach(c => c.checked = wd.includes(c.value));
-  $('eNotes').value = r ? r.notes : ''; $('eHire').value = r ? r.hireDate : '';
+  $('eNotes').value = r ? r.notes : '';
+  eBands.show(eWeekdays()); eBands.set(r ? r.shiftTimeBand : '');
   buildQa(r ? r.qa : []);
   updAttr(); updAge();
   showTab('form');
@@ -472,6 +504,8 @@ function buildQa(saved) {
 }
 function currentQa() { return [...$('eQa').children].map(d => ({ q: d.dataset.q, a: d.querySelector('textarea').value.trim() })); }
 $('eStore').addEventListener('change', () => buildQa(currentQa()));
+let eBands = null;
+const eWeekdays = () => [...$('eWd').querySelectorAll('input:checked')].map(c => c.value).join(',');
 function updAttr() { $('eGrade').classList.toggle('hidden', !STUDENTS.includes($('eAttr').value)); }
 function updAge() { const a = age($('eBirth').value); $('ageLabel').textContent = a !== '' ? `（${a}歳）` : ''; }
 $('eAttr').onchange = updAttr; $('eBirth').oninput = updAge; $('eBirth').onchange = updAge;
@@ -482,17 +516,16 @@ $('bSave').onclick = async () => {
     id: editingId || '', store: $('eStore').value, interviewDate: $('eInterviewDate').value, interviewer: $('eInterviewer').value.trim(),
     status: $('eStatus').value, name: $('eName').value.trim(), kana: $('eKana').value.trim(), birthdate: $('eBirth').value,
     attribute: $('eAttr').value, grade: STUDENTS.includes($('eAttr').value) ? $('eGrade').value : '',
-    phone: $('ePhone').value.trim(), email: $('eEmail').value.trim(),
     shiftDays: $('eDays').value,
-    shiftTimeBand: $('eFrom').value && $('eTo').value ? makeBand($('eFrom').value, $('eTo').value) : '',
+    shiftTimeBand: eBands.get(eWeekdays(), true).value,
     shiftWeekdays: [...$('eWd').querySelectorAll('input:checked')].map(c => c.value).join(','),
     qa: currentQa(),
-    notes: $('eNotes').value, hireDate: $('eHire').value
+    notes: $('eNotes').value
   };
   if (!record.store) return $('eForm').textContent = '店舗を選んでください';
   if (!record.name) return $('eForm').textContent = '氏名を入力してください';
-  if (($('eFrom').value || $('eTo').value) && !(+$('eFrom').value < +$('eTo').value && $('eFrom').value && $('eTo').value))
-    return $('eForm').textContent = 'シフトの時間帯は、開始と終了の両方を選び、終了を開始より後にしてください';
+  const bandErr = eBands.get(eWeekdays(), true).error;
+  if (bandErr) return $('eForm').textContent = bandErr;
   $('bSave').disabled = true; $('bSave').textContent = '保存中…';
   try {
     sessionStorage.setItem('ivStore', record.store);
