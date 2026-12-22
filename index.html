@@ -122,6 +122,28 @@
           <tr><th>メール</th><td id="cfEmail"></td></tr>
         </table>
 
+        <!-- シフト希望 -->
+        <h3>シフト希望の確認 <small style="color:var(--ng)">（必須）</small></h3>
+        <div id="shiftFixed" class="hidden">
+          <table class="info">
+            <tr><th>週の日数</th><td id="sfDays"></td></tr>
+            <tr><th>曜日</th><td id="sfWd"></td></tr>
+            <tr><th>時間帯</th><td id="sfTb"></td></tr>
+          </table>
+          <p class="note">面接でお聞きした内容です。違う場合は、送信する前にお店へ伝えてください。</p>
+        </div>
+        <div id="shiftEdit">
+          <label class="f">週に何日働けますか</label>
+          <select id="shDays"><option value="">選択してください</option>
+            <option value="1">週1日</option><option value="2">週2日</option><option value="3">週3日</option>
+            <option value="4">週4日</option><option value="5">週5日</option><option value="6">週6日</option><option value="7">週7日</option></select>
+          <label class="f">働ける曜日 <small>（複数選べます）</small></label>
+          <div class="radios" id="shWd"></div>
+          <label class="f">時間帯</label>
+          <select id="shTb"><option>昼のみ</option><option>夜のみ</option><option selected>昼・夜どちらも</option><option>相談</option></select>
+        </div>
+        <label class="chk"><input type="checkbox" id="cShift"><span>上記のシフト希望の内容を確認しました。実際のシフトは、この希望をもとにお店が決めることに同意します。</span></label>
+
         <!-- 本人確認書類 -->
         <div id="idBox" class="hidden">
           <h3>本人確認書類の提出 <small style="color:var(--ng)">（必須）</small></h3>
@@ -187,6 +209,8 @@ const ua = navigator.userAgent;
 const params = new URLSearchParams(location.search);
 const presetStore = params.get('s');
 const presetMode = params.get('m');  // 'bank' で口座登録のみ
+const ivToken = params.get('i');       // 面接サイトから発行された契約リンク
+let prefill = null;
 const $ = id => document.getElementById(id);
 let stores = [];
 let doc = null; let isRead = false;
@@ -364,6 +388,7 @@ $('bNext2').onclick = () => {
   $('cfEmail').textContent = $('iEmail').value.trim();
   const st = stores.find(s => s.name === $('iStore').value);
   $('idBox').classList.toggle('hidden', !(st && st.requireId));
+  setupShift();
   showStep(3); upd3();
 };
 
@@ -418,10 +443,32 @@ function idReady() {
   return SIDES[t].every((_, i) => idImages[i]);
 }
 
+/* ===== シフト希望 ===== */
+const WEEKDAYS = ['月', '火', '水', '木', '金', '土', '日', '祝'];
+$('shWd').innerHTML = WEEKDAYS.map(d => `<label style="flex:0 0 auto"><input type="checkbox" value="${d}">${d}</label>`).join('');
+$('shiftEdit').addEventListener('change', () => upd3());
+function prefillShiftOk() { return prefill && prefill.shift && prefill.shift.days && prefill.shift.weekdays; }
+function getShift() {
+  if (prefillShiftOk()) return { days: prefill.shift.days, weekdays: prefill.shift.weekdays, timeBand: prefill.shift.timeBand || '相談' };
+  return { days: $('shDays').value, weekdays: [...$('shWd').querySelectorAll('input:checked')].map(x => x.value).join(','), timeBand: $('shTb').value };
+}
+function shiftReady() { const s = getShift(); return !!(s.days && s.weekdays); }
+function setupShift() {
+  const fixed = prefillShiftOk();
+  $('shiftFixed').classList.toggle('hidden', !fixed);
+  $('shiftEdit').classList.toggle('hidden', !!fixed);
+  if (fixed) {
+    $('sfDays').textContent = '週' + prefill.shift.days + '日';
+    $('sfWd').textContent = prefill.shift.weekdays.split(',').join('・');
+    $('sfTb').textContent = prefill.shift.timeBand || '相談';
+  }
+}
+$('cShift').onchange = () => upd3();
+
 /* ===== STEP3 ===== */
 $('cBank').onchange = () => { $('bankBoxC').classList.toggle('hidden', !$('cBank').checked); upd3(); };
 function upd3() {
-  $('bAgree').disabled = !($('cAgree').checked && $('iSign').value.trim() && idReady());
+  $('bAgree').disabled = !($('cAgree').checked && $('iSign').value.trim() && idReady() && shiftReady() && $('cShift').checked);
 }
 $('cAgree').onchange = upd3; $('iSign').oninput = upd3;
 $('bBack3').onclick = () => showStep(2);
@@ -429,6 +476,7 @@ $('bAgree').onclick = async () => {
   $('e3').textContent = '';
   if (norm($('iSign').value) !== norm($('iName').value)) { $('e3').textContent = '署名欄の氏名が、最初に入力した氏名と一致しません'; return; }
   if (!idReady()) { $('e3').textContent = '本人確認書類の画像を添付してください'; return; }
+  if (!shiftReady()) { $('e3').textContent = 'シフト希望（週の日数・曜日）を選んでください'; return; }
   let bank = null;
   if ($('cBank').checked) {
     const msg = bankC.validate(); if (msg) { $('e3').textContent = '給与振込口座：' + msg; return; }
@@ -440,11 +488,13 @@ $('bAgree').onclick = async () => {
     const r = await api('agree', {
       store: doc.store, employeeName: $('iName').value.trim(), email: $('iEmail').value.trim(),
       signName: $('iSign').value.trim(), electronicConsent: $('cConsent').checked, hash: doc.hash,
-      idType: t, idImages: t ? SIDES[t].map((_, i) => idImages[i]) : [], bank
+      idType: t, idImages: t ? SIDES[t].map((_, i) => idImages[i]) : [], bank,
+      shift: getShift(), shiftConsent: $('cShift').checked, interviewToken: ivToken || ''
     });
     showDone('合意が完了しました', [
       ['店舗', doc.store], ['氏名', $('iName').value.trim()], ['合意日時', r.agreedAt],
       ['文書ID', r.hash.slice(0, 16) + '…'],
+      ['シフト希望', '週' + getShift().days + '日（' + getShift().weekdays.split(',').join('・') + '）' + getShift().timeBand],
       ...(t ? [['本人確認書類', '提出済み']] : []),
       ...(bank ? [['給与振込口座', bank.bankName + ' ' + bank.branch + '（登録済み）']] : [])
     ], true);
@@ -488,7 +538,17 @@ function showDone(title, rows, withPdf) {
     stores = (await api('stores')).stores.map(x => typeof x === 'string' ? { name: x, hasTemplate: true, requireId: false } : x);
     if (!stores.length) return fatal('現在、受付できる店舗がありません。お店に確認してください。');
     $('loading').classList.add('hidden'); $('app').classList.remove('hidden');
-    if (presetMode === 'bank') $('goBank').click(); else showMenu();
+    if (ivToken) {
+      try { prefill = await api('prefill', { token: ivToken }); }
+      catch (e) { return fatal(e.message); }
+      const st = stores.find(x => x.name === prefill.store);
+      if (!st || !st.hasTemplate) return fatal('この店舗の書類はまだ準備中です。お店に確認してください。');
+      fillStores($('iStore'), [st]); $('iStore').value = st.name; $('iStore').disabled = true;
+      $('iName').value = prefill.name; $('iName').readOnly = true;
+      if (prefill.email) $('iEmail').value = prefill.email;
+      $('bMenu1').classList.add('hidden');
+      upd1(); showStep(1);
+    } else if (presetMode === 'bank') $('goBank').click(); else showMenu();
   } catch (err) { fatal(err.message); }
 })();
 </script>
