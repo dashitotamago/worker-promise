@@ -123,8 +123,46 @@ const EMPLOYEE_PAGE = new URL('index.html', location.href).href;
 const HOUR_MIN = 6, HOUR_MAX = 26;  // 6:00〜翌2:00
 const hourLabel = h => h >= 24 ? `翌${h - 24}:00` : `${h}:00`;
 const parseBand = tb => { const m = /^(\d{1,2}):00-(\d{1,2}):00$/.exec(tb || ''); return m ? { from: +m[1], to: +m[2] } : null; };
-const bandText = tb => { const b = parseBand(tb); return b ? hourLabel(b.from) + '〜' + hourLabel(b.to) : (tb || ''); };
 const makeBand = (f, t) => `${String(f).padStart(2, '0')}:00-${String(t).padStart(2, '0')}:00`;
+// 平日・土日祝で分けた時間帯：「平日=17:00-22:00;土日祝=10:00-22:00」
+const parseBands = tb => {
+  const o = { wd: null, we: null }; if (!tb) return o;
+  const single = parseBand(tb); if (single) { o.wd = single; o.we = single; return o; }  // 旧形式
+  String(tb).split(';').forEach(p => { const [k, v] = p.split('='); if (k === '平日') o.wd = parseBand(v); if (k === '土日祝') o.we = parseBand(v); });
+  return o;
+};
+const makeBands = (wd, we) => [wd ? '平日=' + makeBand(wd.from, wd.to) : '', we ? '土日祝=' + makeBand(we.from, we.to) : ''].filter(Boolean).join(';');
+const bandText = tb => {
+  if (!tb) return ''; const o = parseBands(tb); if (!o.wd && !o.we) return tb;
+  return [o.wd ? '平日 ' + hourLabel(o.wd.from) + '〜' + hourLabel(o.wd.to) : '', o.we ? '土日祝 ' + hourLabel(o.we.from) + '〜' + hourLabel(o.we.to) : ''].filter(Boolean).join(' / ');
+};
+const needBands = weekdays => { const w = String(weekdays || '').split(',').filter(Boolean); return { wd: w.some(x => ['月', '火', '水', '木', '金'].includes(x)), we: w.some(x => ['土', '日', '祝'].includes(x)) }; };
+const BAND_LABEL = { wd: '平日（月〜金）', we: '土日祝' };
+// 平日・土日祝の時間帯の入力欄
+function buildBandInputs(box) {
+  box.innerHTML = ['wd', 'we'].map(k => `<div data-g="${k}" class="hidden" style="margin-top:6px">
+    <div style="font-size:13px;color:#555;margin-bottom:2px">${BAND_LABEL[k]}</div>
+    <div style="display:flex;gap:6px;align-items:center"><select data-f></select><span>〜</span><select data-t></select></div></div>`).join('') +
+    '<div data-empty style="font-size:13px;color:#888;margin-top:4px">先に曜日を選んでください</div>';
+  box.querySelectorAll('[data-g]').forEach(g => fillHours(g.querySelector('[data-f]'), g.querySelector('[data-t]')));
+  const g = k => box.querySelector(`[data-g="${k}"]`);
+  return {
+    set(tb) { const o = parseBands(tb); ['wd', 'we'].forEach(k => { g(k).querySelector('[data-f]').value = o[k] ? o[k].from : ''; g(k).querySelector('[data-t]').value = o[k] ? o[k].to : ''; }); },
+    show(weekdays) { const n = needBands(weekdays); g('wd').classList.toggle('hidden', !n.wd); g('we').classList.toggle('hidden', !n.we); box.querySelector('[data-empty]').classList.toggle('hidden', n.wd || n.we); },
+    get(weekdays, optional) {
+      const n = needBands(weekdays); const r = {};
+      for (const k of ['wd', 'we']) {
+        if (!n[k]) continue;
+        const f = g(k).querySelector('[data-f]').value, t = g(k).querySelector('[data-t]').value;
+        if (!f && !t && optional) continue;
+        if (!f || !t) return { value: '', error: BAND_LABEL[k] + 'の時間帯（開始・終了）を選んでください' };
+        if (+f >= +t) return { value: '', error: BAND_LABEL[k] + 'の時間帯は、終了を開始より後にしてください' };
+        r[k] = { from: +f, to: +t };
+      }
+      return { value: makeBands(r.wd, r.we), error: '' };
+    }
+  };
+}
 function fillHours(fromSel, toSel) {
   fromSel.innerHTML = '<option value="">開始</option>' + Array.from({ length: HOUR_MAX - HOUR_MIN }, (_, i) => HOUR_MIN + i).map(h => `<option value="${h}">${hourLabel(h)}</option>`).join('');
   toSel.innerHTML = '<option value="">終了</option>' + Array.from({ length: HOUR_MAX - HOUR_MIN }, (_, i) => HOUR_MIN + 1 + i).map(h => `<option value="${h}">${hourLabel(h)}</option>`).join('');
