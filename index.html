@@ -93,6 +93,19 @@
         <label class="f">メールアドレス <small>（控えとPDFが届きます）</small></label>
         <input type="email" id="iEmail" placeholder="example@gmail.com" autocomplete="email" inputmode="email">
 
+        <!-- シフト希望（面接で聞いた内容が最初に入る） -->
+        <h3>シフト希望</h3>
+        <p class="note hidden" id="shiftNote">面接でお聞きした内容が入っています。変わったところがあれば直してください。</p>
+        <div id="shiftEdit">
+          <label class="f">週に何日働けますか</label>
+          <select id="shDays"><option value="">選択してください</option>
+            <option value="1">週1日</option><option value="2">週2日</option><option value="3">週3日</option>
+            <option value="4">週4日</option><option value="5">週5日</option><option value="6">週6日</option><option value="7">週7日</option></select>
+          <label class="f">働ける曜日 <small>（複数選べます）</small></label>
+          <div class="radios" id="shWd"></div>
+          <label class="f">働ける時間帯 <small>（1時間単位）</small></label>
+          <div class="row" style="align-items:center;margin-top:0"><select id="shFrom"></select><span>〜</span><select id="shTo"></select></div>
+        </div>
         <h3>受け取り方法</h3>
         <p class="note">労働基準法により、お店は働く条件（賃金・労働時間など）を書面で渡すことになっています。ご本人が希望した場合は、紙の代わりに電子データ（PDF）で受け取ることもできます。PDFはこの画面でいつでも保存・印刷できます。<br>紙で受け取りたい場合は、ここでは進まずにお店へ伝えてください。</p>
         <label class="chk"><input type="checkbox" id="cConsent"><span>紙ではなく、<b>電子データ（PDF）で受け取ること</b>を希望します。</span></label>
@@ -122,27 +135,16 @@
           <tr><th>メール</th><td id="cfEmail"></td></tr>
         </table>
 
-        <!-- シフト希望 -->
+        <!-- シフト希望の同意 -->
         <h3>シフト希望の確認 <small style="color:var(--ng)">（必須）</small></h3>
-        <div id="shiftFixed" class="hidden">
-          <table class="info">
-            <tr><th>週の日数</th><td id="sfDays"></td></tr>
-            <tr><th>曜日</th><td id="sfWd"></td></tr>
-            <tr><th>時間帯</th><td id="sfTb"></td></tr>
-          </table>
-          <p class="note">面接でお聞きした内容です。違う場合は、送信する前にお店へ伝えてください。</p>
-        </div>
-        <div id="shiftEdit">
-          <label class="f">週に何日働けますか</label>
-          <select id="shDays"><option value="">選択してください</option>
-            <option value="1">週1日</option><option value="2">週2日</option><option value="3">週3日</option>
-            <option value="4">週4日</option><option value="5">週5日</option><option value="6">週6日</option><option value="7">週7日</option></select>
-          <label class="f">働ける曜日 <small>（複数選べます）</small></label>
-          <div class="radios" id="shWd"></div>
-          <label class="f">時間帯</label>
-          <select id="shTb"><option>昼のみ</option><option>夜のみ</option><option selected>昼・夜どちらも</option><option>相談</option></select>
-        </div>
+        <table class="info">
+          <tr><th>週の日数</th><td id="cfDays"></td></tr>
+          <tr><th>曜日</th><td id="cfWd"></td></tr>
+          <tr><th>時間帯</th><td id="cfTb"></td></tr>
+        </table>
+        <p class="note">直す場合は「書類に戻る」→「入力に戻る」で変更できます。</p>
         <label class="chk"><input type="checkbox" id="cShift"><span>上記のシフト希望の内容を確認しました。実際のシフトは、この希望をもとにお店が決めることに同意します。</span></label>
+
 
         <!-- 本人確認書類 -->
         <div id="idBox" class="hidden">
@@ -320,7 +322,7 @@ $('bMenu1').onclick = showMenu; $('bMenu2').onclick = showMenu;
 
 /* ===== STEP1 ===== */
 function upd1() {
-  $('bNext1').disabled = !($('iStore').value && $('iName').value.trim() && emailOk($('iEmail').value.trim()) && $('cConsent').checked);
+  $('bNext1').disabled = !($('iStore').value && $('iName').value.trim() && emailOk($('iEmail').value.trim()) && $('cConsent').checked && shiftReady());
 }
 ['iStore', 'iName', 'iEmail', 'cConsent'].forEach(id => { $(id).addEventListener('input', upd1); $(id).addEventListener('change', upd1); });
 
@@ -388,7 +390,10 @@ $('bNext2').onclick = () => {
   $('cfEmail').textContent = $('iEmail').value.trim();
   const st = stores.find(s => s.name === $('iStore').value);
   $('idBox').classList.toggle('hidden', !(st && st.requireId));
-  setupShift();
+  const sh = getShift();
+  $('cfDays').textContent = '週' + sh.days + '日';
+  $('cfWd').textContent = sh.weekdays.split(',').join('・');
+  $('cfTb').textContent = bandText(sh.timeBand);
   showStep(3); upd3();
 };
 
@@ -445,23 +450,38 @@ function idReady() {
 
 /* ===== シフト希望 ===== */
 const WEEKDAYS = ['月', '火', '水', '木', '金', '土', '日', '祝'];
-$('shWd').innerHTML = WEEKDAYS.map(d => `<label style="flex:0 0 auto"><input type="checkbox" value="${d}">${d}</label>`).join('');
-$('shiftEdit').addEventListener('change', () => upd3());
-function prefillShiftOk() { return prefill && prefill.shift && prefill.shift.days && prefill.shift.weekdays; }
-function getShift() {
-  if (prefillShiftOk()) return { days: prefill.shift.days, weekdays: prefill.shift.weekdays, timeBand: prefill.shift.timeBand || '相談' };
-  return { days: $('shDays').value, weekdays: [...$('shWd').querySelectorAll('input:checked')].map(x => x.value).join(','), timeBand: $('shTb').value };
+/* ===== シフト時間（1時間単位） ===== */
+const HOUR_MIN = 6, HOUR_MAX = 26;  // 6:00〜翌2:00
+const hourLabel = h => h >= 24 ? `翌${h - 24}:00` : `${h}:00`;
+const parseBand = tb => { const m = /^(\d{1,2}):00-(\d{1,2}):00$/.exec(tb || ''); return m ? { from: +m[1], to: +m[2] } : null; };
+const bandText = tb => { const b = parseBand(tb); return b ? hourLabel(b.from) + '〜' + hourLabel(b.to) : (tb || ''); };
+const makeBand = (f, t) => `${String(f).padStart(2, '0')}:00-${String(t).padStart(2, '0')}:00`;
+function fillHours(fromSel, toSel) {
+  fromSel.innerHTML = '<option value="">開始</option>' + Array.from({ length: HOUR_MAX - HOUR_MIN }, (_, i) => HOUR_MIN + i).map(h => `<option value="${h}">${hourLabel(h)}</option>`).join('');
+  toSel.innerHTML = '<option value="">終了</option>' + Array.from({ length: HOUR_MAX - HOUR_MIN }, (_, i) => HOUR_MIN + 1 + i).map(h => `<option value="${h}">${hourLabel(h)}</option>`).join('');
 }
-function shiftReady() { const s = getShift(); return !!(s.days && s.weekdays); }
+
+$('shWd').innerHTML = WEEKDAYS.map(d => `<label style="flex:0 0 auto"><input type="checkbox" value="${d}">${d}</label>`).join('');
+$('shiftEdit').addEventListener('change', () => { upd1(); upd3(); });
+fillHours($('shFrom'), $('shTo'));
+function getShift() {
+  const f = $('shFrom').value, t = $('shTo').value;
+  return { days: $('shDays').value, weekdays: [...$('shWd').querySelectorAll('input:checked')].map(x => x.value).join(','),
+    timeBand: f && t && +f < +t ? makeBand(f, t) : '' };
+}
+function shiftReady() { const s = getShift(); return !!(s.days && s.weekdays && s.timeBand); }
+let shiftPrefilled = false;
 function setupShift() {
-  const fixed = prefillShiftOk();
-  $('shiftFixed').classList.toggle('hidden', !fixed);
-  $('shiftEdit').classList.toggle('hidden', !!fixed);
-  if (fixed) {
-    $('sfDays').textContent = '週' + prefill.shift.days + '日';
-    $('sfWd').textContent = prefill.shift.weekdays.split(',').join('・');
-    $('sfTb').textContent = prefill.shift.timeBand || '相談';
-  }
+  // 面接で入力した内容を最初の1回だけ入れておく（本人が直せる）
+  if (shiftPrefilled || !(prefill && prefill.shift)) return;
+  shiftPrefilled = true;
+  const p = prefill.shift;
+  if (p.days) $('shDays').value = p.days;
+  const wd = String(p.weekdays || '').split(',');
+  $('shWd').querySelectorAll('input').forEach(c => c.checked = wd.includes(c.value));
+  const b = parseBand(p.timeBand);
+  if (b) { $('shFrom').value = b.from; $('shTo').value = b.to; }
+  $('shiftNote').classList.remove('hidden');
 }
 $('cShift').onchange = () => upd3();
 
@@ -476,7 +496,7 @@ $('bAgree').onclick = async () => {
   $('e3').textContent = '';
   if (norm($('iSign').value) !== norm($('iName').value)) { $('e3').textContent = '署名欄の氏名が、最初に入力した氏名と一致しません'; return; }
   if (!idReady()) { $('e3').textContent = '本人確認書類の画像を添付してください'; return; }
-  if (!shiftReady()) { $('e3').textContent = 'シフト希望（週の日数・曜日）を選んでください'; return; }
+  if (!shiftReady()) { $('e3').textContent = 'シフト希望（週の日数・曜日・時間帯）を選んでください。終了は開始より後にしてください'; return; }
   let bank = null;
   if ($('cBank').checked) {
     const msg = bankC.validate(); if (msg) { $('e3').textContent = '給与振込口座：' + msg; return; }
@@ -494,7 +514,7 @@ $('bAgree').onclick = async () => {
     showDone('合意が完了しました', [
       ['店舗', doc.store], ['氏名', $('iName').value.trim()], ['合意日時', r.agreedAt],
       ['文書ID', r.hash.slice(0, 16) + '…'],
-      ['シフト希望', '週' + getShift().days + '日（' + getShift().weekdays.split(',').join('・') + '）' + getShift().timeBand],
+      ['シフト希望', '週' + getShift().days + '日（' + getShift().weekdays.split(',').join('・') + '）' + bandText(getShift().timeBand)],
       ...(t ? [['本人確認書類', '提出済み']] : []),
       ...(bank ? [['給与振込口座', bank.bankName + ' ' + bank.branch + '（登録済み）']] : [])
     ], true);
@@ -544,7 +564,8 @@ function showDone(title, rows, withPdf) {
       const st = stores.find(x => x.name === prefill.store);
       if (!st || !st.hasTemplate) return fatal('この店舗の書類はまだ準備中です。お店に確認してください。');
       fillStores($('iStore'), [st]); $('iStore').value = st.name; $('iStore').disabled = true;
-      $('iName').value = prefill.name; $('iName').readOnly = true;
+      $('iName').value = prefill.name;
+      setupShift();
       if (prefill.email) $('iEmail').value = prefill.email;
       $('bMenu1').classList.add('hidden');
       upd1(); showStep(1);
