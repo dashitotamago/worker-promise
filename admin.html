@@ -257,7 +257,8 @@ function renderRecords() {
     el.innerHTML = `<div>
         <span class="store-tag">${esc(r.store)}</span><span class="who">${esc(r.employeeName)}</span>
         <div class="meta">${esc(r.agreedAt)} / ${esc(r.email)}<br>署名: ${esc(r.signName)} / 文書ID: ${esc(String(r.hash).slice(0, 12))}<br>
-          本人確認: ${esc(r.idType || '-')}${r.hasBank ? ' / 口座登録あり' : ''}</div>
+          本人確認: ${esc(r.idType || '-')}${r.hasBank ? ' / 口座登録あり' : ''}<br>
+          シフト希望: ${r.shiftDays ? '週' + esc(r.shiftDays) + '日（' + esc(String(r.shiftWeekdays).split(',').join('・')) + '）' + esc(r.shiftTimeBand) : '-'}</div>
       </div>`;
     const btns = document.createElement('div'); btns.style.cssText = 'display:flex;flex-direction:column;gap:6px';
     if (r.hasId) {
